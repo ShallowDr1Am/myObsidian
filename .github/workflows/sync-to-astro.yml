@@ -34,7 +34,9 @@ jobs:
           git clone https://x-access-token:${{ secrets.ASTRO_DEPLOY_TOKEN }}@github.com/ShallowDr1Am/myPoint.git astro-repo
 
       - name: Sync vault to Astro (recursive, structure preserved)
+        shell: bash
         run: |
+          set -euo pipefail
           # 目标：notes/ 下镜像整个 vault 的目录结构。
           # 只拷笔记（*.md）和媒体（图片/视频），不拷 html/json/字体/代码等产物。
           DEST=astro-repo/src/content/notes
@@ -42,50 +44,27 @@ jobs:
           mkdir -p "$DEST"
 
           # 不参与同步的目录：工具配置、备份、生成产物、临时文件
-          EXCLUDE_DIRS=(
-            .git .github .obsidian .claude .archify .code-analysis-infra
-            .backup-20261119 .trash
-            assets scripts Users node_modules
-          )
+          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash assets scripts Users node_modules)
 
-          is_excluded() {
-            local d="$1"
-            for e in "${EXCLUDE_DIRS[@]}"; do
-              [ "$d" = "$e" ] && return 0
-              # .backup-* 这类带日期后缀的也排除
-              case "$d" in .backup-*) return 0 ;; esac
-            done
-            return 1
-          }
-
-          # 递归拷贝：保留相对路径，这样笔记里的相对图片引用天然成立
-          copy_tree() {
-            local src_root="$1" rel="$2"
-            local dir="$src_root/$rel"
-            for entry in "$dir"/* "$dir"/.[!.]*; do
-              [ -e "$entry" ] || continue
-              local name="$(basename "$entry")"
-              local rel_path="${rel:+$rel/}$name"
-              if [ -d "$entry" ]; then
-                is_excluded "$name" && continue
-                mkdir -p "$DEST/$rel_path"
-                copy_tree "$src_root" "$rel_path"
-              else
-                case "$name" in
-                  *.md|*.mdx|*.png|*.jpg|*.jpeg|*.gif|*.webp|*.svg|*.mp4)
-                    mkdir -p "$DEST/$rel"
-                    cp "$entry" "$DEST/$rel_path"
-                    ;;
-                esac
-              fi
-            done
-          }
-
-          # 根目录文件（笔记与媒体），再递归各子目录
-          for f in *.md *.png *.jpg *.jpeg *.gif *.webp *.svg *.mp4; do
-            [ -f "$f" ] && cp "$f" "$DEST/"
+          # 用 find 列出所有要拷的文件，再用 cp --parents 保留相对路径（GNU cp，Ubuntu runner 自带）
+          # 1) 构造 find 的 -path 排除表达式
+          FIND_ARGS=()
+          for e in "${EXCLUDES[@]}"; do
+            FIND_ARGS+=(-path "./$e" -prune -o)
           done
-          copy_tree . ""
+          # 带日期后缀的备份目录 .backup-* 也排除
+          FIND_ARGS+=(-path "./.backup-*" -prune -o)
+
+          # 2) 列出 笔记 + 媒体 文件（排除以上目录），逐个拷贝并保留目录结构
+          #    用 while read 而不是 mapfile，兼容 bash 3.2（macOS）到 5（Ubuntu runner）
+          find . -mindepth 1 "${FIND_ARGS[@]}" -type f \
+            \( -name '*.md' -o -name '*.mdx' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \
+               -o -name '*.gif' -o -name '*.webp' -o -name '*.svg' -o -name '*.mp4' \) -print \
+          | while IFS= read -r f; do
+              rel="${f#./}"
+              mkdir -p "$DEST/$(dirname "$rel")"
+              cp "$f" "$DEST/$rel"
+            done
 
           # 删掉空目录，保持树干净
           find "$DEST" -type d -empty -delete
