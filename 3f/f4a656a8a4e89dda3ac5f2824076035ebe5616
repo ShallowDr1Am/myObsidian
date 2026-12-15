@@ -1,0 +1,19 @@
+.github/workflows/sync-to-astro.yml
+  s_a991a0ca09979c::t_c35402169284ba 37,39,47,49-56,58-66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612110018.113",
+  "base_commit_sha": "3ff4a656a8a4e89dda3ac5f2824076035ebe5616",
+  "prompts": {},
+  "sessions": {
+    "s_a991a0ca09979c": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-3bb8989d-46a3-4066-b070-9d6a655a7ea3",
+        "model": "glm-5.4-nexus"
+      },
+      "human_author": "ShallowDr1Am <邮箱[1].个人.邮箱>"
+    }
+  }
+}
