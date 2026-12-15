@@ -51,7 +51,7 @@ jobs:
           mkdir -p "$DEST"
 
           # 不参与同步的目录：工具配置、备份、生成产物、临时文件
-          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash assets scripts Users node_modules)
+          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash assets scripts Users node_modules astro-repo)
 
           # 用 find 列出所有要拷的文件，再用 cp --parents 保留相对路径（GNU cp，Ubuntu runner 自带）
           # 1) 构造 find 的 -path 排除表达式
@@ -64,6 +64,8 @@ jobs:
 
           # 2) 列出 笔记 + 媒体 文件（排除以上目录），逐个拷贝并保留目录结构
           #    用 while read 而不是 mapfile，兼容 bash 3.2（macOS）到 5（Ubuntu runner）
+          # astro-repo 是下一步 clone 出来的 myPoint 副本，绝不能被当成笔记扫进去
+          FIND_ARGS+=(-path "./astro-repo" -prune -o -path "./astro-repo/*" -prune -o)
           find . -mindepth 1 "${FIND_ARGS[@]}" -type f \
             \( -name '*.md' -o -name '*.mdx' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \
                -o -name '*.gif' -o -name '*.webp' -o -name '*.svg' -o -name '*.mp4' \) -print \
