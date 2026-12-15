@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 jobs:
   sync:
@@ -20,7 +21,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
 
       - name: Generate indexes
         run: |
@@ -32,34 +33,70 @@ jobs:
         run: |
           git clone https://x-access-token:${{ secrets.ASTRO_DEPLOY_TOKEN }}@github.com/ShallowDr1Am/myPoint.git astro-repo
 
-      - name: Sync markdown files and images
+      - name: Sync vault to Astro (recursive, structure preserved)
         run: |
-          # Remove existing md and image files in Astro's content directory
-          rm -rf astro-repo/src/content/notes/*
-          mkdir -p astro-repo/src/content/notes/{css,javascript,browser,go}
+          # 目标：notes/ 下镜像整个 vault 的目录结构。
+          # 只拷笔记（*.md）和媒体（图片/视频），不拷 html/json/字体/代码等产物。
+          DEST=astro-repo/src/content/notes
+          rm -rf "$DEST"
+          mkdir -p "$DEST"
 
-          # Copy files from each category directory
-          for dir in css javascript browser go; do
-            if [ -d "$dir" ]; then
-              cp -r "$dir"/*.md astro-repo/src/content/notes/$dir/ 2>/dev/null || true
-            fi
-          done
+          # 不参与同步的目录：工具配置、备份、生成产物、临时文件
+          EXCLUDE_DIRS=(
+            .git .github .obsidian .claude .archify .code-analysis-infra
+            .backup-20261119 .trash
+            assets scripts Users node_modules
+          )
 
-          # Copy image files from demos and root
-          for dir in demos sse-demo browser-cache-frames browser-cache-video; do
-            if [ -d "$dir" ]; then
-              find "$dir" -type f \( -name "*.gif" -o -name "*.png" -o -name "*.jpg" -o -name "*.jpeg" -o -name "*.webp" -o -name "*.svg" \) -exec cp "{}" astro-repo/src/content/notes/ \;
-            fi
-          done
-
-          # Copy root-level images
-          for ext in gif png jpg jpeg webp svg; do
-            for f in *."$ext"; do
-              [ -f "$f" ] && cp "$f" astro-repo/src/content/notes/
+          is_excluded() {
+            local d="$1"
+            for e in "${EXCLUDE_DIRS[@]}"; do
+              [ "$d" = "$e" ] && return 0
+              # .backup-* 这类带日期后缀的也排除
+              case "$d" in .backup-*) return 0 ;; esac
             done
-          done
+            return 1
+          }
 
-          # Copy index files for search and LLM
+          # 递归拷贝：保留相对路径，这样笔记里的相对图片引用天然成立
+          copy_tree() {
+            local src_root="$1" rel="$2"
+            local dir="$src_root/$rel"
+            for entry in "$dir"/* "$dir"/.[!.]*; do
+              [ -e "$entry" ] || continue
+              local name="$(basename "$entry")"
+              local rel_path="${rel:+$rel/}$name"
+              if [ -d "$entry" ]; then
+                is_excluded "$name" && continue
+                mkdir -p "$DEST/$rel_path"
+                copy_tree "$src_root" "$rel_path"
+              else
+                case "$name" in
+                  *.md|*.mdx|*.png|*.jpg|*.jpeg|*.gif|*.webp|*.svg|*.mp4)
+                    mkdir -p "$DEST/$rel"
+                    cp "$entry" "$DEST/$rel_path"
+                    ;;
+                esac
+              fi
+            done
+          }
+
+          # 根目录文件（笔记与媒体），再递归各子目录
+          for f in *.md *.png *.jpg *.jpeg *.gif *.webp *.svg *.mp4; do
+            [ -f "$f" ] && cp "$f" "$DEST/"
+          done
+          copy_tree . ""
+
+          # 删掉空目录，保持树干净
+          find "$DEST" -type d -empty -delete
+
+          echo "---- synced summary ----"
+          echo "markdown: $(find "$DEST" -name '*.md' | wc -l)"
+          echo "media:    $(find "$DEST" -type f ! -name '*.md' | wc -l)"
+          find "$DEST" -maxdepth 1 -mindepth 1 -type d | sort
+
+      - name: Copy index files for search and LLM
+        run: |
           cp llms.txt astro-repo/public/
           cp search-index.json astro-repo/public/
           cp keywords.json astro-repo/public/
