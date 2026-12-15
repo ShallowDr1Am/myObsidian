@@ -30,8 +30,15 @@ jobs:
           node build-index.js
 
       - name: Clone Astro repo
+        shell: bash
         run: |
-          git clone https://x-access-token:${{ secrets.ASTRO_DEPLOY_TOKEN }}@github.com/ShallowDr1Am/myPoint.git astro-repo
+          # 把 token 放进环境变量并剥掉首尾空白：粘贴时多带一个空格会让 URL 被截成两段
+          TOKEN="${{ secrets.ASTRO_DEPLOY_TOKEN }}"
+          TOKEN="${TOKEN#"${TOKEN%%[![:space:]]*}"}"
+          TOKEN="${TOKEN%"${TOKEN##*[![:space:]]}"}"
+          if [ -z "$TOKEN" ]; then echo "::error::ASTRO_DEPLOY_TOKEN is empty"; exit 1; fi
+          echo "TOKEN=${TOKEN}" >> "$GITHUB_ENV"
+          git clone "https://x-access-token:${TOKEN}@github.com/ShallowDr1Am/myPoint.git" astro-repo
 
       - name: Sync vault to Astro (recursive, structure preserved)
         shell: bash
@@ -85,4 +92,4 @@ jobs:
           cd astro-repo
           git add .
           git diff --quiet HEAD || git commit -m "chore: sync from Obsidian $(date '+%Y-%m-%d %H:%M:%S')"
-          git push https://x-access-token:${{ secrets.ASTRO_DEPLOY_TOKEN }}@github.com/ShallowDr1Am/myPoint.git HEAD:main
+          git push "https://x-access-token:${TOKEN}@github.com/ShallowDr1Am/myPoint.git" HEAD:main
