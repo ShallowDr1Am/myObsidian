@@ -51,7 +51,9 @@ jobs:
           mkdir -p "$DEST"
 
           # 不参与同步的目录：工具配置、备份、生成产物、临时文件
-          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash assets scripts Users node_modules astro-repo)
+          # assets/archify 是笔记真正引用的图表（61 张 PNG），必须同步；
+          # assets 下其它子目录（labs / video）是产物，排除
+          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash scripts Users node_modules astro-repo assets/labs assets/video)
 
           # 用 find 列出所有要拷的文件，再用 cp --parents 保留相对路径（GNU cp，Ubuntu runner 自带）
           # 1) 构造 find 的 -path 排除表达式
