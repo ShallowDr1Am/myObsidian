@@ -14,3 +14,9 @@ assets/labs/
 # ===== 系统 =====
 .DS_Store
 .trash/
+
+# archify 工具的生成记录（不是内容）
+assets/archify/*.finalize*.json
+assets/archify/*.delivery*.json
+assets/archify/*.browser-check.json
+assets/archify/*.audit*.json
