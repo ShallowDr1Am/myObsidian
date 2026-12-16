@@ -7,7 +7,6 @@
 
 # ===== 媒体产物（体积大，笔记同步也排除）=====
 assets/video/
-assets/labs/
 *.mp4
 *.mov
 
