@@ -1,18 +1,18 @@
-# 09 · Dao 与 Entity 设计：一个"手写路由 + 两代风格并存"的持久化层
+# ⭐ 09 · Dao 与 Entity 设计：一个"手写路由 + 两代风格并存"的持久化层
 
 > 🧭 **阅读顺序 09 / 14** ｜ ⬅️ [[08-日志治理]] ｜ ➡️ [[10-指标上报链路]]
 
 > 配套 [[07-技术TODO]] 的 **L2**。读完应能回答：一个 `mapper.selectById()` 到底连到了哪个库、
 > 是谁决定的路由、以及为什么仓库里同时存在 `selectByExample` 和 `BaseMapper` 两套写法。
 
-> 📖 **术语看不懂？** → [[01-术语表]]（每个词都写了「前因 → 解决什么 → 项目里什么样 → 一句话」）
+> 📖 术语看不懂查 [[01-术语表]]。
 
 ## 🎯 三句话抓住这一层
 
 1. **路由是手写的，不是框架给的**——服务主动 `exclude` 掉 Spring Boot 的 `DataSourceAutoConfiguration`，
    换上自研的 `DynamicDataSource`，用 **注解 + AOP（面向切面编程：在方法前后自动插入逻辑）+ ThreadLocal（线程私有存储）栈** 决定这次 SQL 去哪个库。
 2. **starter 分两层**：`S-datasource` 是**骨架**（路由/注入器/审计，没有 `spring.factories`），
-   按域拆的 5 个 `S-datasource-*-starter` 才是**装配**（各自注册 `XxxDruidMyBatisAutoConfig`）。
+   按域拆的 5 个 `S-datasource-*-starter` 才是**装配**（机制见 [[04-starter 是什么]] §九）。
 3. **Mapper 有两代（年代背景见 §五，也是面试点）**：165 个 Mapper 里 **51 个** MBG（MyBatis Generator，老代码生成器）`selectByExample` 风格、**58 个** MyBatis-Plus `BaseMapper` 风格。
 
 ---
@@ -23,7 +23,7 @@
 ┌─ S-Entity（634 个 java 文件）─────────────────────────────┐
 │  S-cmp-entity 132  S-intra-entity 412                    │
 │  S-it-asset-entity 72   S-outside-entity 18              │
-│  纯 POJO：字段 + getter/setter，implements Serializable   │
+│  纯 POJO（分层与家族见 [[03-POJO 与 DAO 层]]）           │
 │  还有 117 个 *Example.java（查询条件对象，见 §五）        │
 │  ⚠️ 不依赖任何 dao 模块 —— 依赖方向永远是从 dao 指向它    │
 └──────────────────────┬───────────────────────────────────┘
@@ -58,13 +58,17 @@
 └──────────────────────────────────────────────────────────┘
 ```
 
-📌 **一句话记依赖方向**：`服务 → 域 starter → S-datasource`，`域 dao → 同域 entity`。**不会反向**。
+📌 **一句话记依赖方向**：服务依赖域 starter，域 starter 依赖 S-datasource 骨架；域 dao 依赖同域 entity。**不会反向**。
 
 ---
 
 ## 二、🔑 核心机制 1：动态数据源怎么路由
 
-这是这一层最值得学的东西。全链路只有 4 个角色：
+全链路只有 4 个角色：
+
+![[ds-annotated.png]]
+
+交互版 [[ds-annotated.html]]。六批注点：路由基类/钥匙/ThreadLocal栈/读栈顶/压栈/弹栈。
 
 ### 2.1 角色一：一个 8 值的枚举（有哪些库）
 
@@ -76,11 +80,11 @@ public enum DataBaseType {
 }
 ```
 
-📌 `STABLE` / `STABLE_R` 是**同一个库的主从**：`STABLE` 走主库（写），`STABLE_R` 走只读副本。这是这套设计里最实用的一招——**读写分离没有靠框架，靠的是"再加一个枚举值"**。
+📌 `STABLE` / `STABLE_R` 是**同一个库的主从**：`STABLE` 走主库（写），`STABLE_R` 走只读副本。**读写分离没有靠框架，靠的是"再加一个枚举值"**。
 
 ### 2.2 角色二：ThreadLocal 里的一个**栈**（当前该走哪个库）
 
-`DataBaseContextHolder.java`（37 行，全文值得读）：
+`DataBaseContextHolder.java`（37 行）：
 
 ```java
 private static final ThreadLocal<Deque<String>> contextHolder = new ThreadLocal<>();
@@ -101,7 +105,7 @@ public static void clearDatabaseType() {          // 弹栈，空了就 remove �
 }
 ```
 
-🔑 **为什么是 `Deque` 而不是一个普通变量？** 因为**嵌套调用**。服务 A 的方法标了 `@StableDataBase`，它内部调用的方法标了 `@IntraDataBase`—— 栈能保证内层退出后**自动回到外层的数据源**，而不是被内层覆盖掉。 👉 这是"看似多余、实则必需"的典型：改成单值 `ThreadLocal<String>`，嵌套场景就会走错库。
+🔑 **为什么是 `Deque`（双端队列，这里当栈用）而不是一个普通变量？** 因为**嵌套调用**。服务 A 的方法标了 `@StableDataBase`，它内部调用的方法标了 `@IntraDataBase`——栈能保证内层退出后**自动回到外层的数据源**，而不是被内层覆盖掉。
 
 生活类比：这叠栈像一摞便利贴——外层方法贴一张"去 stable 库"，内层方法再贴一张"去 intra 库"盖在上面；内层做完撕掉自己那张，露出的还是外层那张，于是自动回到外层的库。若只用一张便利贴（单值），内层一贴就把外层盖掉，撕掉后就没得恢复了。
 
@@ -162,21 +166,11 @@ public class DynamicDataSource extends AbstractRoutingDataSource {
 
 🔑 `AbstractRoutingDataSource` 是 Spring 自带的：它在每次取连接时回调 `determineCurrentLookupKey()`，拿到的 key 去 `targetDataSources` 这个 map 里找对应连接池。**所以"切库"发生在拿连接的那一刻**，不是注解那一刻。
 
+✅ 现代规范：多库切换/读写分离用官方 dynamic-datasource（`@DS` 注解）或 ShardingSphere，不必手写枚举加切面。
+
 ### 2.5 串起来：一次 `selectById` 的完整旅程
 
-```
-① Service 方法上有 @StableDataBase
-      ↓
-② Aspect 的 @Before 触发 → DataBaseContextHolder 压入 "STABLE"
-      ↓
-③ MyBatis 执行 SQL，向 DataSource 要连接
-      ↓
-④ DynamicDataSource.determineCurrentLookupKey() 返回 "STABLE"
-      ↓
-⑤ 从 targetDataSources map 里取出 stableDataSource（Druid 连接池）
-      ↓
-⑥ 方法返回 → Aspect 的 @After 触发 → 弹栈
-```
+完整旅程就是上图的六个批注点：切面在方法前压栈，MyBatis 执行 SQL 时向数据源要连接，路由器读栈顶去路由表里找连接池，方法返回后切面弹栈。
 
 🔑 **为什么必须手写？** 因为服务的启动类上写了：
 
@@ -206,47 +200,18 @@ public class DataSourceConfig {
 }
 ```
 
-🔑 **两个 bean 名字要记住**：`dataSource`（动态路由，`@Primary`，业务无感知）和`xxxDataSource`（真实连接池，如 `stableDataSource`）。要绕过路由直接连某个库，就 `@Qualifier` 后者。
+🔑 **两个 bean 名字要记住**：`dataSource`（动态路由，标 `@Primary` 即多个数据源并存时优先注入它，业务无感知）和 `xxxDataSource`（真实连接池，如 `stableDataSource`）。要绕过路由直接连某个库，就 `@Qualifier`（按名字指定注入）后者。
 
 ---
 
 ## 三、🔑 核心机制 2：按域 starter 怎么装配
 
-`S-datasource` 里**没有** `META-INF/spring.factories`（它只是骨架）；装配由 5 个按域 starter 完成，每个都有自己的 `spring.factories`：
+📌 装配机制（`spring.factories` 怎么被发现、`@ConditionalOnBean` 怎么把关）见 [[04-starter 是什么]] §九。落到本层的事实：骨架 `S-datasource` 故意不挂 `spring.factories`，靠主应用扫包生效；5 个按域 starter 各挂各的，每个注册一个 `XxxDruidMyBatisAutoConfig`，干四件事：
 
-```
-org.springframework.boot.autoconfigure.EnableAutoConfiguration=\
-    com.didi.StableDruidMyBatisAutoConfig
-```
-
-每个 `XxxDruidMyBatisAutoConfig` 干四件事（以 stable 为例）：
-
-```java
-@Configuration
-@EnableTransactionManagement
-@MapperScan({"com.didi.dao", "com.didi.**.dao"})
-@ConditionalOnBean(DruidDataSourceProperties.class)     // ← 没配 spring.datasource 就不生效
-public class StableDruidMyBatisAutoConfig implements EnvironmentAware {
-
-    @Bean("stableDataSource")                            // ① 真实连接池
-    public DataSource stDataSource(DruidDataSourceProperties p) {
-        // 从 spring.datasource.stable.{url,username,password} 读地址
-        // 其余池参数（initialSize/maxActive/validationQuery…）来自 DruidDataSourceProperties
-    }
-
-    @Bean
-    public ExtLogicSqlInjector myLogicSqlInjector() {     // ② 自定义 SQL 注入器（见 §四）
-        return new ExtLogicSqlInjector();
-    }
-
-    @Bean("stableJdbcTemplate")                          // ③ 给这个库单独的 JdbcTemplate
-    public JdbcTemplate itJdbcTemplate(@Qualifier("stableDataSource") DataSource ds) {
-        return new JdbcTemplate(ds);
-    }
-}
-```
-
-🔑 **第 ④ 件事是 `@MapperScan` 的包名约定**——这是这一层最好记也最该记的规则：
+1. 建真实连接池（如 `stableDataSource`，地址从 `spring.datasource.stable.*` 读）；
+2. 注册自定义 SQL 注入器（见 §四）；
+3. 给这个库配单独的 `JdbcTemplate`（Spring 的 SQL 执行工具类）；
+4. `@MapperScan` 扫 Mapper 接口，包名约定如下。
 
 | 扫描路径 | 含义 |
 |---|---|
@@ -260,22 +225,12 @@ public class StableDruidMyBatisAutoConfig implements EnvironmentAware {
 
 ### 3.1 配置怎么读（`spring.datasource.*` 的两套前缀）
 
-```properties
-# ① 每个库三个必需项，前缀 = spring.datasource.<枚举小写>
-spring.datasource.stable.url=jdbc:mysql://...
-spring.datasource.stable.username=...
-spring.datasource.stable.password=...
+📌 每个库的连接三件套（url / username / password）挂在 `spring.datasource.<枚举小写>` 下（逐库前缀与库名对应见 [[11-数据存储与分层]]）；池参数和计数器全部挂在 `spring.datasource` 根前缀下，无二级前缀。两个属性类都带 `@RefreshScope`（配置热更新），Nacos（配置中心）改完**不用重启**。
 
-# ② 池参数 + 计数器，全部挂在 spring.datasource 根下（无二级前缀）
-spring.datasource.max-active=...
-```
-
-两个属性类都生效，都是 `@RefreshScope`（Nacos 改完**不用重启**）：
-
-| 类 | 前缀 | 装什么 |
-|---|---|---|
-| `DataSourceProperties` | `spring.datasource` | 计数器：`insetCount` / `selectCount` / `insetSourceCount` / `selectSrCount` / `updateCount` / `deleteCount` |
-| `DruidDataSourceProperties` | `spring.datasource` | Druid 池参数：`driverClassName` / `initialSize` / `minIdle` / `maxActive` / `maxWait` / `validationQuery` … |
+| 类 | 装什么 |
+|---|---|
+| `DataSourceProperties` | 计数器：`insetCount` / `selectCount` / `insetSourceCount` / `selectSrCount` / `updateCount` / `deleteCount` |
+| `DruidDataSourceProperties` | Druid 池参数：`driverClassName` / `initialSize` / `minIdle` / `maxActive` / `maxWait` / `validationQuery` … |
 
 > ⚠️ 易误判点：拼写为 `insetCount`（不是 `insertCount`）、`insetSourceCount`——代码里的真实字段名，别当成 typo 改掉，改了配置就对不上。
 
@@ -304,24 +259,26 @@ final String sql = "<script>insert into %s %s values %s</script>";
 //          注册成方法名：mysqlInsertAllBatch
 ```
 
+![[injector-annotated.png]]
+
+交互版 [[injector-annotated.html]]；六批注点：继承官方注入器/领原生清单/追加批量插入/模板留三空/foreach 展开多值/挂名注册。
+
 🔑 **它解决什么**：MyBatis-Plus 自带的 `saveBatch` 是**循环单条插入 + 批处理攒包**，而这个是**一条 SQL 多组 values**（`insert into t (a,b) values (1,2),(3,4)`）。后者少一次 SQL 解析、少反复网络往返，代价是 SQL 长度要自己控（太大可能超 `max_allowed_packet`）。
 
-📌 调用形态：`mapper.mysqlInsertAllBatch(list)`。看到 `MysqlInsertAllBatch` 这个名字就知道 "这是自研注入器，不是 MyBatis-Plus 原生 API"。
+📌 调用形态：`mapper.mysqlInsertAllBatch(list)`（自研注入器注入的方法，非 MyBatis-Plus 原生 API）。
 
 ---
 
 ## 五、📌 两代 Mapper 风格并存（年代背景与学习注意）
 
-这是读这个仓库最容易懵的地方：**同一个项目里有两套完全不同的 Mapper 写法**。
+📌 实测数字（165 个 Mapper：51 老 / 58 新，另 117 个 Example）与逐代代码对比的单一来源在 [[03-POJO 与 DAO 层]] §五；当年为什么两代并存（存量不重写、增量用新框架）见 [[12-设计模式、最佳实践与设计缺陷]] §4.4。`Example` 随 Entity 生成在 `S-Entity`（MBG 默认布局），不在 `S-Dao`。
 
-📌 两代风格的实测数字与代码对比见 [[03-POJO 与 DAO 层]]§五。📌 `Example` 类随 Entity 生成在 `S-Entity`，**符合 MBG 默认布局**（model/Example 同包）；`S-Dao` 只放 Mapper 接口与 XML。✅ 规范：新项目用 LambdaQueryWrapper 或 Query DTO 放应用层，不再生成 Example。
+🔑 **判别两代，先看接口 `extends` 了什么**：
 
-| | 老风格：MyBatis Generator | 新风格：MyBatis-Plus |
+| 看到什么 | 是哪代 | SQL 去哪找 |
 |---|---|---|
-| 典型方法 | `selectByExample` / `countByExample` / `insertSelective` | `selectById` / `selectList(Wrapper)` / `insert` |
-| 查询条件 | 另建一个 `XxxExample` 类，链式 `createCriteria()` | `QueryWrapper` / `LambdaQueryWrapper` |
-| 大字段 | 单独一套 `XxxWithBLOBs` 实体 | 无此概念 |
-| 生成方式 | 工具生成，人**不改**生成代码 | 手写接口 `extends BaseMapper<T>` |
+| `extends BaseMapper` / `ExtBaseMapper` | 新（MyBatis-Plus） | 条件在 Wrapper，SQL 运行时注入，无 XML |
+| 什么都不继承、方法名带 `ByExample` | 老（MyBatis Generator） | `S-Dao/**/mapper/xxx.xml` |
 
 ### `S-common-dao` 是干嘛的（它不连数据库）
 
@@ -335,7 +292,7 @@ final String sql = "<script>insert into %s %s values %s</script>";
 | `DateTypeHandler` / `DateTimeTypeHandler` / `CalendarTypeHandler` | **日期类型转换器**——JDBC 与 Java 日期的映射 |
 | `EmptyStringIfNull` | 空字符串处理 |
 
-🔑 **`DateTypeHandler` 这类才是隐藏的重点**：MyBatis 默认对 `java.util.Date` 的时区处理很容易出错，项目自己写了 3 个 TypeHandler 收口。看到日期字段取值差 8 小时，先来查这里。
+✅ 日期/时区映射用 TypeHandler（MyBatis 官方的类型转换扩展点）收口是规范。📌 日期字段取值差 8 小时，先查这 3 个 TypeHandler（机制与取舍见 [[12-设计模式、最佳实践与设计缺陷]] §3.9）。
 
 ### 👉 读写代码的实操建议
 
@@ -360,7 +317,7 @@ final String sql = "<script>insert into %s %s values %s</script>";
 | 变更主体 | `MysqlChangeContext` | 20 行 | `ThreadLocal<String>` 存**谁**改的（operator） |
 | 审计记录 | `CmdbOperateLog` + `MysqlRecordContanst` | 45 + 16 行 | 审计日志的载体与常量 |
 | SQL 打点 | `SqlOperatorLogService` + `SqlOperatorLogConfig` | 163 + 22 行 | 统计 SQL 操作次数 |
-| 连接池观测 | `DruidCollector` + `DruidMetricsConfiguration` | 86 + 49 行 | Druid 指标 → 走 [[10-指标上报链路]] |
+| 连接池观测 | `DruidCollector` + `DruidMetricsConfiguration` | 86 + 49 行 | Druid 池指标注册进 Micrometer 监控注册表（非[[10-指标上报链路]]的业务 outbox 链路） |
 
 🔑 **审计的用法**（和路由是同一套思路，但换成"谁"）：
 
@@ -370,11 +327,13 @@ MysqlChangeContext.setDataOperator("张三");   // 进入业务前设置"谁"
 // DataChangeLogInterceptor 拦截到写操作 → 取出 operator → 写 CmdbOperateLog
 ```
 
+![[audit-annotated.png]]
+
+交互版 [[audit-annotated.html]]；六批注点：便签存操作人/一个签名守写操作/取"谁"兜底/还原整条 SQL/异步记账/Kafka 主路 MySQL 兜底。
+
 ⚠️ **`MysqlChangeContext` 也是 ThreadLocal，同一机制边界**：异步线程 / 线程池里会丢。
 
-🔑 **但要注意区分**：MDC（traceId 那 7 个字段）**是做了透传的**—— `S-ServiceConfig` 里的 `MdcTaskDecorator` 实现了「抓快照、装回去、finally 清理」三步，`ThreadPoolTaskConfig` 也真的 `setTaskDecorator(...)` 用上了。
-
-**所以异步链路里会出现这种"半对半错"的状态**：
+🔑 **但要注意区分**：MDC（日志上下文，traceId 那 7 个字段）**是做了透传的**（`MdcTaskDecorator`，机制见 [[12-设计模式、最佳实践与设计缺陷]] §3.13），审计和切库这两个自研 ThreadLocal 没被纳入。**所以异步链路里是"半对半错"**：
 
 ```
 日志 traceId  ✓ 对得上（MDC 透传了）
@@ -382,7 +341,7 @@ MysqlChangeContext.setDataOperator("张三");   // 进入业务前设置"谁"
 切库目标      ✗ 回到默认库（DataBaseContextHolder 没透传）
 ```
 
-⚠️ 这比"全丢"更难查——因为**日志看起来是正常的**，你会以为上下文没问题。而且它和 `DataBaseContextHolder` 是**两个独立的 ThreadLocal**，清理时机不同，所以"审计日志里 operator 为空"是这套设计里最常见的现象之一。✅ 规范：统一 TaskDecorator 纳管所有 ThreadLocal 上下文（或把 operator/库名放入 MDC 继承透传）。
+⚠️ 这比"全丢"更难查——**日志看起来是正常的**，你会以为上下文没问题。审计与切库是两个独立的 ThreadLocal、清理时机不同，所以"审计日志里 operator 为空"是这套设计里最常见的现象之一。✅ 规范：所有 ThreadLocal 上下文统一用 TaskDecorator（线程池任务装饰器）纳管（详见 [[12-设计模式、最佳实践与设计缺陷]] §4.9）。
 
 📌 **落点的主次关系容易看反**：
 
@@ -396,7 +355,7 @@ MysqlChangeContext.setDataOperator("张三");   // 进入业务前设置"谁"
 ③ 发邮件告警
 ```
 
-🔑 **所以 Kafka 是主路径、MySQL 是兜底**，不是"两边同时写"。代码里那句注释写得很直白：*「操作日志直接写入公司 kafka，异常后写入 mysql，并发送邮件」*。表名和 topic 同名（都叫 `cmdb_operate_log`），别误以为是两套东西。
+🔑 **所以 Kafka（消息队列）是主路径、MySQL 是兜底**，不是"两边同时写"。表名和 topic 同名（都叫 `cmdb_operate_log`），别误以为是两套东西。
 
 📌 `MysqlRecordContanst` 里是审计字段的 key：`operator` / `type` / `ip` / `remote_ip` / `controller` / `url` / `task` / `caller`。
 
@@ -415,7 +374,7 @@ MysqlChangeContext.setDataOperator("张三");   // 进入业务前设置"谁"
 | 字段名拼写 | 配置写了 `insertCount` 不生效 | 真实字段是 `insetCount`（少个 r） |
 | 数据源被 exclude | 自己 new `DataSource` 或加 `@ConfigurationProperties` 不生效 | 启动类上有 `exclude = {DataSourceAutoConfiguration.class}` |
 
-✅ 规范：路由注解显式 + 默认库 fail-fast；ThreadLocal 清理放 finally；跨线程用 TaskDecorator 纳管；配置键名与代码字段一致（拼写别名兼容）。
+✅ 规范的共性：显式声明 + 默认库 fail-fast（配错就报错，不静默兜底）、上下文清理放 finally、跨线程统一 TaskDecorator 纳管。逐条取舍与改造优先级见 [[12-设计模式、最佳实践与设计缺陷]]。
 
 ---
 
@@ -428,41 +387,13 @@ cd /Users/didi/Desktop/work/infra/S-ServicesIntra/S-agent-client-service
 mvn test -Dtest=DataSourceRoutingDbTest
 ```
 
-**然后自己回答（答不上就回去看对应小节）：**
-
-- [ ] `DataBaseContextHolder` 里为什么是 `Deque` 而不是 `String`？（§2.2）
-- [ ] 一次 `selectById` 是在哪一刻决定去哪个库的？注解时刻还是拿连接时刻？（§2.4）
-- [ ] `@MapperScan` 的 `com.didi.**.dao` 能匹配到 `com.didi.a.b.dao` 吗？（§三）
-- [ ] 方法上什么注解都没有时，会报错还是走某个默认库？走哪个？（§七）
-- [ ] 为什么 `XxxExample` 放在 `S-Entity` 而不是 `S-Dao`？（§五）
-- [ ] `mysqlInsertAllBatch` 和 `saveBatch` 有什么本质区别？（§四）
-- [ ] `S-datasource` 为什么可以没有 `spring.factories`，而按域 starter 必须有？（§三）
-
 ---
 
 ## 九、这一层要看的文件（按优先级）
 
-**🔴 必读（加起来不到 100 行，但含全部核心机制）**
+📌 全部核心机制就在正文已点名的那几个小类里（路由器 13 行、切库栈 37 行、切面 31 行、注入器 28 行），加起来不到 100 行。
 
-| 文件 | 行数 | 为什么 |
-|---|---|---|
-| `S-starter/S-datasource/.../DynamicDataSource.java` | 13 | 路由落点，全部逻辑就 1 行 |
-| `S-starter/S-datasource/.../DataBaseContextHolder.java` | 37 | 为什么用栈，嵌套怎么工作 |
-| `S-starter/S-datasource/.../DataBaseType.java` | 24 | 8 个库，含读写分离的 `STABLE_R` |
-| `S-starter/S-datasource-stable-starter/.../StableDataBaseAspect.java` | 31 | 注解 → 切面 → 压栈 的标准套路 |
-| 任意服务的 `com/didi/config/DataSourceConfig.java` | ~25 | 路由表怎么组装、`@Primary` 给谁 |
-| `S-starter/S-datasource/.../ExtLogicSqlInjector.java` | 28 | 自研注入器的入口 |
-
-**🟡 选读（机制懂了再看）**
-
-| 文件 | 行数 | 为什么 |
-|---|---|---|
-| `S-starter/S-datasource/.../DataChangeLogInterceptor.java` | 374 | 变更审计，本层最复杂；配 §六 读 |
-| `S-starter/S-datasource/.../injector/MysqlInsertAllBatch.java` | 50 | 一条 SQL 多值插入的拼装 |
-| `S-starter/S-datasource-stable-starter/.../StableDruidMyBatisAutoConfig.java` | ~80 | `@MapperScan` + `@ConditionalOnBean` 装配 |
-| `S-Dao/S-common-dao/.../DateTypeHandler.java` | 短 | 日期时区问题的收口点 |
-
-**⚪ 不用读**：`S-Entity` 的 634 个 POJO（需要时查字段就行）、MBG 生成的 `*Example`（117 个）、以及 `S-Dao/**/*.xml` 里的常规 CRUD SQL——**需要看具体 SQL 时再定向打开**。
+⚪ **不用读**：`S-Entity` 的 634 个 POJO（需要时查字段就行）、MBG 生成的 117 个 `*Example`、以及 `S-Dao/**/*.xml` 里的常规 CRUD SQL——需要看具体 SQL 时再定向打开。
 
 ---
 

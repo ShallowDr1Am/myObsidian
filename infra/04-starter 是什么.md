@@ -1,12 +1,9 @@
-# 04 · starter 是什么：拆开一个真的给你看
+# ⭐ 04 · starter 是什么：拆开一个真的给你看
 
 > 🧭 **阅读顺序 04 / 14** ｜ ⬅️ [[03-POJO 与 DAO 层]] ｜ ➡️ [[05-服务是怎么启动的]]
 
-> `S-starter/` 下 31 个模块，名字都长成 `S-xxx-starter`。这个词在 [[01-术语表]] 里解释过一句
-> "库自带的安装说明书"，但不够——**这个东西不拆开看是理解不了的**。
->
-> 本文把本仓库**最小的一个 starter（`S-job-starter`，3 个 java 文件 96 行）完整拆开**，
-> 逐文件给你看。看完你就知道它为什么存在。
+> `S-starter/` 下 31 个模块，名字都长成 `S-xxx-starter`；[[01-术语表]] 叫它
+> "库自带的安装说明书"。本文把本仓库**最小的一个 starter（`S-job-starter`，3 个 java 文件 96 行）完整拆开**，逐文件给你看。
 
 ## 🎯 要点
 
@@ -15,9 +12,65 @@
 2. **它的价值在"让别人少写代码"**：`S-job-starter` 被 **20+ 个服务**依赖，
    每个服务只在 pom 里写一行，就获得了 xxl-job 执行器的完整装配——**这行配置没人再抄第二遍**。
 3. **starter 只提供"能力"，不提供"业务"**：starter 建**执行器**（连调度中心），
-   服务写**任务本身**（`@JobHandler`）。⚠️ 机制易误判点：本项目 `JobAutoConfig` 的 `@Profile({"test","prod","prodhnd","canoe","pretest"})` **不含 dev**——本地 dev 编译时执行器不装配，属预期（见 §6.3）。
+   服务写**任务本身**（`@JobHandler`）。⚠️ 本地注意：执行器会被装配，连不上调度中心时反复报错（机制与安静方法见 §6.3）。
 
-> 📖 术语见 [[01-术语表]] · 启动时序见 [[05-服务是怎么启动的]] · 入门概念见 [[03-POJO 与 DAO 层]]
+---
+
+## 〇、系统讲解：这套写法到底在写什么（从 new 到容器）
+
+> 📌 把 `@Configuration`/`@Bean`/`@Conditional`/接口+实现/注入/starter 串成一条因果链：先懂**为什么**再记怎么写。配图 [[melos-annotated.png]]、[[trace-annotated.png]]。
+
+### 0.1 起点：plain Java 的痛点（没有容器）
+
+对象自己 `new`、依赖自己传。对象一多就乱：谁 new 谁、new 几次（单例还是多例）、换实现要改一堆 new、配置散落各处。类比：每家自己买菜做饭，换菜谱要挨家挨户改。
+
+### 0.2 容器 idea：雇一个总务统一造+接线
+
+把「造对象+接线」抽给一个统一管理者＝**IoC 容器**；被它管的对象＝**Bean**。业务只**声明我要什么**，不自己 new。类比：公司总务统一采购发放，员工只领用不自己买。
+
+### 0.3 登记：告诉容器造哪些（三方式）
+
+1. `@Component`/`@Service` 贴在类上+扫包：容器扫到就造（自家类）。
+2. `@Configuration` 类里 `@Bean` 方法：方法返回值进容器（适合造**别人家的类**，如 ObjectMapper、第三方 client）。
+3. 自动配置清单（spring.factories / imports）：把方式 2 打包成 starter，加依赖就自动登记。
+
+类比：①员工自荐入职；②总务按清单外聘；③连锁总部统一下发编制。
+
+### 0.4 注入：怎么拿到（三姿势）
+
+构造器注入（推荐：字段 final、可单测）、字段 `@Autowired`（老姿势）、方法参数（`@Bean` 方法参数容器自动喂）。默认**按类型**找；同类型多个用 `@Qualifier`/名字区分。类比：领用按工种（类型）发，同工种多人按工号（名字）点名。
+
+### 0.5 接口+实现：换实现不改业务
+
+业务声明**接口**类型，容器把**实现**塞进来；换实现不改业务代码（依赖倒置）。绑定处＝`@Bean` 返回点/构造器那一处。类比：员工只认「司机」岗位不认具体某人，换司机不改员工流程。
+
+### 0.6 条件装配：可选+可覆盖
+
+`@ConditionalOnX`＝满足条件才造；`@ConditionalOnMissingBean`＝用户自己定义了就让位。让 starter「可选、可覆盖」而非强塞。类比：总务只在该岗位空缺时才补人。
+
+### 0.7 starter：把登记+注入+条件打包成一个 jar
+
+业务 pom 加一行依赖就自动获得一组 Bean，不用写配置类。类比：连锁加盟包，开店即带全套设备与编制。
+
+### 0.8 串起来：melos 一条链
+
+清单登记 autoconfig（① L1）→ `@Bean` 造 Default 实现（② L16，条件退让）→ 业务 dispatcher 构造器注入接口（⑥ L32）→ 调 synchronize（⑦ L71）。对照 [[trace-annotated.png]] 四步溯源。
+
+### 0.9 没有 vs 有（对照，⭐动机）
+
+没有容器：N 处各自 `new Default(new ObjectMapper())`，换实现/加配置要改 N 处。有容器：**一处** `@Bean` 绑定，N 处只声明接口。这套写法的全部动机＝**把接线从业务里抽走、集中管**。
+
+![[autoconfig-sequence.png]]
+
+*自动装配链时序（构建期 vs 启动期）· 交互版 [[autoconfig-sequence.html]]*
+
+### 0.10 @Component vs @Configuration（登记的是什么）
+
+共同：都是「登记成 Bean」的标记、都被扫包扫到；`@Configuration` 本身 meta-带 `@Component`，故配置类自己也是 Bean。区别：`@Component`＝「这个类本身就是 Bean」（实例进容器），贴自家业务类；`@Configuration`＝「这个类是 Bean 工厂/图纸」，里面每个 `@Bean` 方法返回值各自成 Bean，用于造**别人家的类**（没法去 jar 里贴 @Component）。⚠️ 易误判：`@Configuration` 被 CGLIB 增强（full 模式），类内 @Bean 互调走容器拿单例；@Bean 放普通 @Component 类（lite 模式）互调就是普通 new、不保证单例。选型：自家类 @Component；装配第三方/要条件/要多 Bean 用 @Configuration+@Bean。
+
+### 0.11 声明 vs 定义 vs 容器（为什么分离）
+
+三角色：**声明**＝注入点（构造器参数/@Autowired 字段，「我要 X」）；**定义**＝@Bean 方法/@Component 类（「怎么造」）；**容器**＝启动时按类型/名字把声明匹配到定义、造出来、管单例与生老病死。Bean＝容器造出并管着的对象。故 @Bean 是「定义/工厂」而非「声明调用」，真正声明的是注入点。**为什么分离**：调用方只写「要什么」不写「怎么造」，换实现/加条件/改单例/换 mock 只改定义一处、不动 N 个调用方（DRY+可测+松耦合）＝控制反转落地。类比：领用单（声明）不写怎么招司机；招聘培训排班（定义）在总务编制表；总务（容器）按单派人管在职。
 
 ---
 
@@ -25,7 +78,7 @@
 
 ### 假设没有 starter，你要在每个服务里这么干
 
-要在 20 个服务里接入 xxl-job（一个分布式任务调度框架），每个服务都得：
+要在 20 个服务里接入 xxl-job（一个分布式任务调度框架），每个服务都得：（下面的 @Value 是 Spring「按 key 取一项配置、塞进一个字段」的注解，一个注解只管一项。）
 
 ```java
 // ❌ 没有 starter 的世界：这段代码要在 20 个服务里各写一遍
@@ -92,7 +145,7 @@ public class XxlJobConfig {
 └──────────────────────────────────────────────────────┘
 ```
 
-⚠️ **零件②是关键**：没有 `spring.factories`，Spring Boot **根本不知道**你 jar 里有个装配类，零件③永远不会被执行。这就是"普通 jar"和"starter"的**唯一区别**。
+⚠️ **零件②是关键**：没有 `spring.factories`，Spring Boot **根本不知道**你 jar 里有个装配类，零件③永远不会被执行。这就是"普通 jar"和"starter"的**唯一区别**。📖 `spring.factories` 属老载体、认得即可（现代写法见 §3.2）。
 
 
 ## 三、完整拆开 `S-job-starter`（就 5 个文件）
@@ -111,6 +164,12 @@ S-starter/S-job-starter/
 ```
 
 📌 **总共 96 行 java**。starter 通常就这么小——它不写业务，只写装配。
+
+### 批注图（装配类逐条拆）
+
+![[job-annotated.png]]
+
+交互版 [[job-annotated.html]]；条件注解机制见§六。
 
 ### 3.1 零件① `pom.xml`：帮使用者"带依赖"
 
@@ -180,29 +239,18 @@ public class JobConfigProperties {
 | ① `@ConditionalOnProperty("task.enable", matchIfMissing=true)` | 开关：配了 `task.enable=false` 就不生效；**没配也算生效**（`matchIfMissing`） |
 | ③ `@NestedConfigurationProperty` | 支持嵌套前缀，`JobExecutorProperties` 里的 `port` 对应 `xxl.job.executor.port` |
 
-对照 Nacos 里的真实配置（`tasktimer.properties`）：
+对照 Nacos `tasktimer.properties` 里的配置（示例用占位符，真实值查 Nacos）：
 
 ```properties
-xxl.job.adminAddresses=http://10.78.128.115:8087/xxl-job-admin         # 映射到字段 adminAddresses
-xxl.job.executor.appName=xxx                                          # 映射到 executor.appName
+xxl.job.adminAddresses=http://<内网调度中心地址>/xxl-job-admin   # 映射到字段 adminAddresses
+xxl.job.executor.appName=xxx                                    # 映射到 executor.appName
 ```
 
-🔑 **所以 `@ConfigurationProperties` 的作用是：省掉 7 个 `@Value`，并且让配置项有类型、可校验。**
+🔑 **所以 `@ConfigurationProperties` 的作用是：省掉 7 个 `@Value`（一个注解只管一项，7 项就要写 7 遍），并且让配置项有类型、可校验。** 一句话对照：@Value 是零取单项，@ConfigurationProperties 是交一张清单、整盒装进一个对象。
 
 ### 3.4 零件③-b `JobExecutorProperties`：纯 POJO（18 行）
 
-```java
-@Setter @Getter
-public class JobExecutorProperties {
-    private String appName;
-    private String ip;
-    private int port;
-    private String logPath;
-    private int logRetentionDays;
-}
-```
-
-**这就是个 POJO**（见 [[03-POJO 与 DAO 层]] §二）——只有字段和 getter/setter，它的职责是"**装 `xxl.job.executor.*` 这几项配置**"。
+**这就是个纯 POJO**（见 [[03-POJO 与 DAO 层]] §二）：只有字段和 getter/setter，共 `appName`、`ip`、`port`、`logPath`、`logRetentionDays` 五个字段，职责是装下 `xxl.job.executor.*` 这几项配置。
 
 ### 3.5 零件③-c `JobAutoConfig`：真正干活的地方（50 行）
 
@@ -289,7 +337,7 @@ public class JobAutoConfig {
 </dependency>
 ```
 
-📌 调用方构建时，这一行依赖被 Maven 当普通 jar 从本地仓库（~/.m2/repository/com/didi/S-job-starter/…）解析，所以**可以只建调用方模块**（`mvn -pl <服务模块> install`），不必重建全仓或 starter；新机器没装过依赖时加 `-am` 连带把 starter 和库一起建。实测 24 个消费 pom 依赖 S-job-starter。依赖行不写 version 时继承父 pom 的 dependencyManagement；Maven 按 groupId/artifactId/version 拼出本地仓库路径直接取 jar（坐标到路径的确定查找，不是搜索），本地没有依次试远程仓库、-am 反应堆，皆无则报依赖解析失败。
+📌 实测 24 个消费 pom 依赖 S-job-starter。Maven 按 groupId/artifactId/version 坐标拼出本地仓库路径**直接取 jar**（确定查找，不是搜索）；依赖行不写 version 时继承父 pom 的 dependencyManagement 统一管理。构建时可以只建调用方模块，新机器加 `-am` 连带把 starter 和库一起建（两步构建细节见 [[06-启动与部署]]）。
 
 ### 5.2 服务写自己的任务
 
@@ -307,12 +355,12 @@ public class LoadBalanceDsiSyncJobHandler extends IJobHandler {
 
 ### 5.3 责任分工表（这是理解 starter 的关键）
 
-| | starter 提供 | 服务提供 |
-|---|---|---|
-| **是什么** | 执行器（executor）：连调度中心、上报心跳、找端口、管日志目录 | 任务（handler）：`@JobHandler` 标的那段业务 |
-| **代码在哪** | `S-starter/S-job-starter`（96 行，**全项目一份**） | 各服务的 `*JobHandler.java` |
-| **改它影响谁** | 所有依赖它的 20+ 个服务 | 只有这个服务 |
-| **谁负责** | 基础架构/中间件团队 | 业务团队 |
+|           | starter 提供                                | 服务提供                             |
+| --------- | ----------------------------------------- | -------------------------------- |
+| **是什么**   | 执行器（executor）：连调度中心、上报心跳、找端口、管日志目录        | 任务（handler）：`@JobHandler` 标的那段业务 |
+| **代码在哪**  | `S-starter/S-job-starter`（96 行，**全项目一份**） | 各服务的 `*JobHandler.java`          |
+| **改它影响谁** | 所有依赖它的 20+ 个服务                            | 只有这个服务                           |
+| **谁负责**   | 基础架构/中间件团队                                | 业务团队                             |
 
 🔑 **判断一个 starter 好不好，就看这张表**：如果 starter 里出现了"某个服务的业务逻辑"，那是**放错地方了**。
 
@@ -328,58 +376,36 @@ public class LoadBalanceDsiSyncJobHandler extends IJobHandler {
 
 **为什么这么设计**：🔑 **这是整个 starter 最聪明的一处**—— 有些服务引了 `S-job-starter` 但**一个任务都没写**（只是别的公共模块带了它）。如果没有这个条件，那些服务也会启动执行器、去连调度中心、**然后因为连不上而报错**。
 
-有了它：**没写任务 → 不建执行器 → 不会有任何副作用**。
+有了它：**没写任务就不建执行器，也就不会有任何副作用**。
 
 ### 6.2 `@ConditionalOnProperty(value = "task.enable", matchIfMissing = true)`
 
-**意思**：`task.enable=false` 就整体关掉；**没配置时默认开启**（`matchIfMissing`）。
+**意思**：`task.enable=false` 就整体关掉；**没配置时默认开启**（`matchIfMissing`）。键名就是字符串 `task.enable`，去各模块 `application-{env}.properties` 里找同名那一行（dev 全 false、prod 大多 true）。
 
-**为什么这么设计**：给一个**不用改代码的开关**——线上出问题，改配置就能停掉整个调度接入。
+**为什么这么设计**：服务级**总闸**——决定"这个服务要不要接入调度"，不用改 Java 代码。本地 dev 全关就是这个意图。
 
-### 6.3 ⚠️ `@Profile({"test", "prod", "prodhnd", "canoe", "pretest"})` —— **名单里没有 dev**
+⚠️ **两个准确认知**：
+- **启动级开关，不是热开关**：`@ConditionalOnProperty` 只在启动装配时判断一次，改完配置**要重启**才生效；放进 Nacos 也不会热生效（热生效需要 `@RefreshScope` 那类动态读法，本类没有）。
+- **总闸不是任务开关**：想停**单个**出问题的任务，首选 xxl-job 调度中心控制台点"停止"（秒级、不用重启）；`task.enable` 用于调度中心自身故障、整体摘除调度这类场景。
 
-**意思**：当前 profile 不在这个名单里，`JobAutoConfig` **完全不会生效**。
+### 6.3 `@Profile({"test", "prod", "prodhnd", "canoe", "pretest"})` —— 环境白名单
 
-📌 本项目 6 个 profile 是 `dev / test / prod / prodhnd / clouddnsprod / clouddnsdev`。**`dev` 不在名单里**，所以如果用 `-P dev` 编译，xxl-job 执行器**永远不会创建**。✅ 规范：环境开关用配置项（如 task.enable）而非 @Profile 硬名单，本地默认可关。
+**意思**：只在名单内的环境生效。`dev` 不在名单里，所以 dev 环境运行时执行器根本不装配。（名单本身不用背，用到再查。）
 
-**这条直接影响你本地调试**——本地编译默认走 `test` profile（`activeByDefault=true`，见 [[05-服务是怎么启动的]] §三），而 `test` **在** `@Profile` 名单里 ✓，`acl` 里又确实有 1 个 `IJobHandler` ✓，所以**那个执行器在本地会被真的创建出来**。
+**唯一值得记的结论（直接影响本地调试）**：本地编译默认走 `test` profile（`activeByDefault=true`，见 [[05-服务是怎么启动的]] §三），test **在**名单里，服务里又有 `IJobHandler`，于是**执行器在本地会被真的创建出来**，去连内网调度中心又连不上，结果**每 60 秒一条错误日志**。
 
-### 一个常见担心：这会"启动报错"吗？实测证明**不会**
+📌 实测（本机 `acl` 跑了 6 小时）：**启动成功**、任务注册成功，但调度中心不可达，重试了 **337 次**，**日志撑到 25 MB**，全是重试堆栈。完整启动时间线见 [[14-系统生命周期全景]] §一，实测摘要见 [[06-启动与部署]]。
 
-以下是本机 `acl` 的真实启动日志（`target/logs/start.out`，📌 原文摘录）：
+🔑 **所以准确的说法是**：`xxl-job` 地址不可达**不会让服务启动失败**——服务看着一切正常，比"启动失败"更隐蔽。
 
-```log
-11:10:01.823  com.didi.JobAutoConfig   : >>>>>>>>>>> xxl-job config init.        ← starter 生效了
-11:10:02.193  XxlJobExecutor           : register jobhandler success, name:aclExpireHandler
-11:10:03.051  xxl-rpc remoting server  : start success, port = 9094               ← 执行器自己占了 9094
-11:10:05.602  TomcatWebServer          : Tomcat started on port(s): 8074
-11:10:11.217  AclApplication           : Started AclApplication in 18.809 seconds  ← ★ 启动成功！
-11:10:33.186  XxlRpcReferenceBean      : xxl-rpc, invoke error, address:http://10.78.128.115:8087/...
-11:11:33.195  XxlRpcReferenceBean      : xxl-rpc, invoke error, ...               ← 60 秒后又来一次
-```
-
-📌 **实测数据**（跑了 6 小时）：
-
-| 项 | 实测值 |
-|---|---|
-| 启动结果 | 📌 **成功**，`Started AclApplication in 18.809 seconds` |
-| 执行器端口 | `9094`（`PortUtil.checkPort(port, 9000, 9100)` 自动找的空闲端口） |
-| 任务注册 | 📌 `aclExpireHandler` 注册成功 |
-| 连调度中心 | 📌 超时（`10.78.128.115:8087` 是内网地址） |
-| 重试行为 | **每约 60 秒一次，永不停止** |
-| 重试次数 | **337 次**（6 小时内） |
-| 日志体积 | **25 MB** —— 全是这个重试的堆栈 |
-
-🔑 **所以准确的说法是**：`xxl-job` 地址不可达**不会让服务启动失败**，它表现为**每 60 秒一条错误日志，把日志文件撑到几十 MB**。这比"启动失败"更隐蔽——服务看着一切正常，只是日志在无声地膨胀。
-
-⚠️ 顺带一个容易被误判的细节：日志里 `xxl.job.executor.logpath=/home/data/logs/jobhandler`是**Linux 路径**，在 macOS 上创建会失败，但 `mkdirs()` 只是返回 `false` 不抛异常，所以**也不会报错**——安静地按原样用。
+⚠️ 顺带一个容易被误判的细节：配置项 `xxl.job.executor.logpath` 是**Linux 路径**（值查 Nacos `tasktimer.properties`），在 macOS 上创建会失败，但 `mkdirs()` 只是返回 `false` 不抛异常，所以**也不会报错**——安静地按原样用（详见 [[08-日志治理]]）。
 
 **想让它安静**（三种正解，按推荐度）：
-1. 本地 Nacos 里把 `task.enable` 设为 `false` ← 不用改代码，最干净
-2. 把 `xxl.job.adminAddresses` 指向一个本地 mock
-3. 用 `-P dev` 编译（`dev` 不在 `@Profile` 名单里，执行器根本不会创建）
+1. 本地 Nacos 里把 `task.enable` 设为 `false`（或改本地 properties），**重启**——不用改代码，最干净
+2. 把 `xxl.job.adminAddresses` 指向一个本地 mock（假调度中心）
+3. 把运行环境切到 `dev`（`spring.profiles.active=dev`），dev 不在名单，执行器就不创建。⚠️ 注意 `-P` 是 Maven 构建 profile，`@Profile` 读的是运行时 Spring profile，两者不是一回事。
 
-> 📌 两件事分开：starter 机制本身无误；内网地址硬编码属当年配置管理取舍（背景见 [[12-设计模式、最佳实践与设计缺陷]] §4.11）。✅ 规范：中间件地址走配置中心/环境变量，本地可覆盖（06 的 12 个覆盖参数即此思路）。
+> 📌 两件事分开：starter 机制本身无误；内网地址硬编码属当年配置管理取舍（背景见 [[12-设计模式、最佳实践与设计缺陷]] §4.11）。更好的做法：中间件地址走配置中心/环境变量，本地可覆盖（06 的 12 个覆盖参数即此思路）。
 
 ---
 
@@ -394,21 +420,21 @@ public class LoadBalanceDsiSyncJobHandler extends IJobHandler {
 | 命名习惯 | `S-Entity` | **`S-xxx-starter`** | — |
 
 🔑 **判别法**：
-- `S-Entity`、`S-Dao`、`S-Core` → **普通库**，你要主动用它（`import` 它的类）
-- `S-job-starter`、`S-datasource-stable-starter` → **starter**，它主动装配好一切，你只写业务
+- `S-Entity`、`S-Dao`、`S-Core` 是**普通库**，你要主动用它（`import` 它的类）
+- `S-job-starter`、`S-datasource-stable-starter` 是 **starter**，它主动装配好一切，你只写业务
 
 ---
 
 ## 八、本项目 31 个 starter 的分类
 
-📌 实测 `S-starter/` 下 31 个模块，按用途分四类：
+📌 实测 `S-starter/` 下 31 个模块，按用途分四类（完整名单见 [[02-模块地图]]）：
 
-| 类别 | starter | 干什么 |
-|---|---|---|
-| **数据源**（6） | `S-datasource`、`-intra-`、`-stable-`、`-stable-r-`、`-base-`、`-it-` | 按域装配 Druid + MyBatis（见 [[09-Dao 与 Entity 设计]]） |
-| **中间件**（10） | `S-kafka-`、`S-redis-`、`S-ddmq-`、`S-ddmq-starter-v2`、`S-elasticsearch-`、`S-influxdb-`、`S-job-`、`S-local-task-`、`S-metrics-`、`S-vm-` | 各种外部依赖的接入 |
-| **框架能力**（9） | `S-dubbo-`、`S-http-`、`S-log-`、`S-pii-`、`S-exception-reslove-`、`S-process-`、`S-message-channel-`、`S-operation-view-`、`S-out-` | 日志/加密/RPC/异常处理等横切能力 |
-| **业务集成**（6） | `S-cmp-`、`S-cmp-api-`、`S-user-`、`S-gift-`、`S-melos-`、`S-yt-` | 对内部平台（CMP/用户/礼品/YT）的封装 |
+| 类别 | 数量 | 举例 | 干什么 |
+|---|---|---|---|
+| **数据源** | 6 | `S-datasource-stable-starter` | 按域装配 Druid + MyBatis（见 [[09-Dao 与 Entity 设计]]） |
+| **中间件** | 10 | `S-job-starter` | 各种外部依赖的接入 |
+| **框架能力** | 9 | `S-log-starter` | 日志/加密/RPC/异常处理等横切能力 |
+| **业务集成** | 6 | `S-user-starter` | 对内部平台（CMP/用户/礼品/YT）的封装 |
 
 > 📌 注意 `S-exception-reslove-starter` 是项目自带的拼写错误（应 `resolve`），
 > 同类的还有 `insetCount`（应 `insertCount`）——**看代码时别以为是自己眼花**。
@@ -417,21 +443,23 @@ public class LoadBalanceDsiSyncJobHandler extends IJobHandler {
 
 ## 九、为什么 `S-datasource` 故意**没有** `spring.factories`
 
-这是个绝好的反例，能验证你上面学的：
-
 | | 骨架 `S-datasource` | 按域 `S-datasource-stable-starter` 等 5 个 |
 |---|---|---|
 | 有没有 `spring.factories` | **📌 没有** | 📌 有 |
 | 结果 | **不会**被自动装配，靠主应用的**组件扫描**生效 | **会**被自动装配 |
 | 为什么这么设计 | 它里面是**路由骨架/注入器/审计**——属于"基础设施"，应由主应用显式控制何时生效 | 每个域要独立开关，必须能被 `@ConditionalOnBean` 单独判断 |
 
-🔑 **这个对比证明了一件事**：`spring.factories` 不是"starter 必须有"的装饰，而是**一个明确的设计选择**——**要不要让 Spring Boot 自动执行我**。
+白话版：`spring.factories` 就是把自己挂上 Boot 的「自动执行名单」——挂了，启动时自动跑你；不挂，只有主应用扫包（组件扫描）或 `@Import` 点名才跑你，所以挂不挂是「选哪条生效路径」的设计选择，不是 starter 的必备装饰。📌 实测 31 个 starter 里 7 个不挂（S-datasource / ddmq-v2 / dubbo / exception-reslove / gift / out / pii）。
 
-⚠️ 机制易误判点："同一类东西有的有、有的没有"——两条装配路径并存（取舍见 [[12-设计模式、最佳实践与设计缺陷]] §4.7）；排查"为什么没生效"先确认走哪条路径。✅ 规范：自动装配统一走 AutoConfiguration.imports；骨架 opt-in 用 @ConditionalOnBean 显式表达。
+⚠️ 别误判成懒加载：不挂名单管的是「要不要启用、谁来启用」（默认不启用、主应用点名才启用），不是「何时创建」（lazy）。被组件扫描或 @Import 选中后，它仍在启动期立即创建；真正的懒加载是 @Lazy——已注册但推迟到首次使用才创建。两者维度不同。
+
+⚠️ 机制易误判点："同一类东西有的有、有的没有"——两条装配路径并存（取舍见 [[12-设计模式、最佳实践与设计缺陷]] §4.7）；排查"为什么没生效"先确认走哪条路径。✅ 规范：骨架「默认不启用、点名才启用」用 @ConditionalOnBean 显式表达。
 
 ---
 
 ## 十、自己动手：写一个 10 行的最小 starter
+
+🧪 手写验证页：[[04-lab.html]]（HTML Reader Plus 打开；先自己写，再复制给我判，最后揭示标准答案对照）。
 
 照着 `S-job-starter` 的骨架，一个能用的 starter 只要这些：
 
@@ -449,6 +477,8 @@ my-starter/
 ```
 org.springframework.boot.autoconfigure.EnableAutoConfiguration=com.demo.DemoAutoConfig
 ```
+
+> 📖 `spring.factories` 属老载体、认得即可；✅ 现代：Boot3 练手改用 `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`（内容就一行 `com.demo.DemoAutoConfig`），其余步骤与验证不变。
 
 `DemoProperties.java`：
 ```java
@@ -474,25 +504,21 @@ public class DemoAutoConfig {
 
 **验证**：在任意 Spring Boot 项目里加这个依赖，配置文件写 `demo.enabled=true` / `demo.greeting=你好`，启动后容器里就有个值为"你好"的 String bean —— **你没在那个项目里写任何配置类**。
 
-🔑 **这就是 starter 的全部魔法**。它不神秘，就三样东西：**带依赖的 pom + 一行声明 + 一个装配类**。
 
----
+## 十一、Java 引用溯源（🔧runbook）+ 新老 starter 样板
 
-## 十一、自检题
+> 📌 JS 的 export/import 是**文件级静态图**，一眼可见；Java 的 `import` 其实同样显式（编译期），**隐蔽的是运行期 Bean 接线**——接口绑到哪个实现、依赖谁注入，写在容器里而非 import 里。别满仓找 import，找「绑定点」。
+>
+> 📌 **Bean/IoC 容器不是老架构**：是 Spring 承重机制（Spring6/Boot3 仍核心）；老的是载体（spring.factories/javax/XML/字段注入）。✅ 更新方向＝编译期 DI/AOT（Micronaut/Quarkus/Spring6 AOT）把接线提前到构建期，概念不变。
 
-- [ ] starter 和普通 jar 的**唯一**结构性区别是什么？（§二零件②）
-- [ ] `spring.factories` 里那一行，`=` 左边和右边分别是什么？（§3.2）
-- [ ] starter 的 `pom.xml` 里为什么要写 `xxl-job-core` 依赖？（§3.1）
-- [ ] `@ConfigurationProperties(prefix="xxl.job")` 帮你省掉了什么？（§3.3）
-- [ ] 一个服务引了 `S-job-starter` 但一个任务都没写，会发生什么？（§6.1）
-- [ ] 为什么用 `-P dev` 编译时 xxl-job 执行器不会启动？（§6.3）
-- [ ] 本地启动时那个 xxl-job 报错，是"环境没配好"还是"设计如此"？（§6.3）
-- [ ] 为什么 `S-datasource` 没有 `spring.factories`？（§九）
-- [ ] 说出 starter 提供什么、服务提供什么，各举一例。（§5.3）
-- [ ] 不看笔记，说出写一个 starter 需要的三个零件。（§二）
+![[trace-annotated.png]]
 
----
+*代码+流程对照 · 交互版 [[trace-annotated.html]]*
 
-## 相关笔记
+**溯源四步**：
+1. 找 **@Bean 返回点 / 构造器**：接口→实现的唯一绑定处（如 melos `MelosAutomationAutoConfiguration` L16 `return new DefaultMelosAutomationClient(...)`）。
+2. 看 **spring.factories / AutoConfiguration.imports 清单**：哪些自动配置类被登记。
+3. IDE **Find Usages / Call Hierarchy**（Ctrl+Alt+H）追调用链；@Qualifier 追同类型多 Bean。真实例：S-common-ops `FaultMelosDeliveryDispatcher` L32 注入接口、L71 调 synchronize（全程不 import 实现类）。
+4. 运行期 **actuator /beans** 或断点看实际注入的是哪个实现。
 
-- [[00-总览与学习地图]] · [[01-术语表]] · [[02-模块地图]] · [[03-POJO 与 DAO 层]] · [[04-starter 是什么]] · [[05-服务是怎么启动的]] · [[06-启动与部署]] · [[07-技术TODO]] · [[08-日志治理]] · [[09-Dao 与 Entity 设计]] · [[10-指标上报链路]] · [[11-数据存储与分层]] · [[12-设计模式、最佳实践与设计缺陷]] · [[13-Nacos 面试题设计与评分卡]] · [[14-系统生命周期全景]]
+**新老样板**：主读 **S-melos-starter**（2026-10，骨架干净：autoconfigure 包 + @ConditionalOnMissingBean + 构造器注入 + final + 单测）；老对照 intra/redis（📖认得即可）。项目内 starter 靠**手写+复制**（全仓 37 份同名 DataSourceConfig），无 archetype/脚手架；唯一自动生成是 `spring-boot-configuration-processor` 产配置元数据 json（不产代码）。行业「模板」=约定骨架 + IDE live template + 公司脚手架 + AI 生成，注解只是标记、套骨架填 Bean 即可。

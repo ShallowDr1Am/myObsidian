@@ -1,0 +1,16 @@
+# ===== Obsidian / 工具状态（每次打开都变，不该进仓库）=====
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/plugins/*/data.json
+.archify/
+.code-analysis-infra/
+
+# ===== 媒体产物（体积大，笔记同步也排除）=====
+assets/video/
+assets/labs/
+*.mp4
+*.mov
+
+# ===== 系统 =====
+.DS_Store
+.trash/

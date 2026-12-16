@@ -65,7 +65,309 @@
 
 👉 交互版：[[factories.html]] · ① 扫类路径收清单 ② 过滤排序后注册 · 三问三答与实测数字在卡片
 
+## 11. Bootstrap 父子容器：为什么顺序不能反（workflow）
+
+![[bootstrap.png]]
+
+交互版 [[bootstrap.html]]；出处 [[05-服务是怎么启动的]] §二。主路径=父拉配置→子建 Bean；红色虚线泳道=反证（nacos 地址写 application.properties 会失败）。
+
+## 12. 启动时序：③ 收尾挂在 ② refresh 尾部（sequence）
+
+![[startuptail.png]]
+
+交互版 [[startuptail.html]]；出处 [[05-服务是怎么启动的]] §五。③=步骤5+6（Dubbo 导出+Discovery 注册），嵌套在 ② refresh 尾部。
+
+## 13. 线上部署主路径：build.sh 到 java 进程（workflow）
+
+![[deploy.png]]
+
+交互版 [[deploy.html]]；出处 [[06-启动与部署]] §一。前两步在构建机（build.sh/assembly），后两步在服务器（上传解压/control.sh）。
+
+## 14. 本地开发 vs 线上部署：路不同，终点相同（workflow）
+
+![[localvsdeploy.png]]
+
+交互版 [[localvsdeploy.html]]；出处 [[06-启动与部署]] §五。三处不同：编译方式/启动入口/Nacos 地址；拉配置建容器完全相同（见 05）。
+
+## 15. 后端服务生命周期：启动到优雅关闭（lifecycle）
+
+![[ops.png]]
+
+交互版 [[ops.html]]；出处 [[17-后端运行素养]]。主路径五态+三失败出口；卡片=负担根因/优雅关闭顺序/本仓差距。
+
+## 16. 批注拆解 · AclApplication 20 行入口（annotated code）
+
+![[acl-annotated.png]]
+
+交互版 [[acl-annotated.html]]；出处 [[07-技术TODO]] L1。左源码高亮+编号，右逐条批注卡。
+
+## 17. 批注拆解 · 动态数据源路由（annotated code）
+
+![[ds-annotated.png]]
+
+交互版 [[ds-annotated.html]]；出处 [[09-Dao 与 Entity 设计]]§二。拿连接那一刻才决定走哪个库。
+
+## 18. 批注拆解 · JobAutoConfig（annotated code）
+
+![[job-annotated.png]]
+
+starter 装配类：有任务才装配（ConditionalOnBean）、环境白名单（Profile）、生命周期托管、端口自愈、静默建目录。交互版 [[job-annotated.html]]；机制 [[04-starter 是什么]]§三/§六。
+
+## 19. 批注拆解 · LogMvcTraceFilter（annotated code）
+
+![[logmvc-annotated.png]]
+
+HTTP 入口 traceId：继承或生成、spanid 记上游 cspanid、回写响应头、用完即清。交互版 [[logmvc-annotated.html]]；机制 [[08-日志治理]]§一/§三。
+
+## 20. 批注拆解 · MetricJson（annotated code）
+
+![[metricjson-annotated.png]]
+
+内容幂等键：字段排序、留显式 null、新增空字段忽略、sha256 摘要、去运输字段。交互版 [[metricjson-annotated.html]]；机制 [[10-指标上报链路]]§六/§三。
+
+## 21. 批注拆解 · dubbotrace（annotated code）
+
+![[dubbotrace-annotated.png]]
+
+LogDubboTraceFilter：双侧 @Activate、attachment 传 traceId/cspanid、提供方记 spanid、用完清。交互版 [[dubbotrace-annotated.html]]；机制 [[08-日志治理]]§三。
+
+## 22. 批注拆解 · mdcwrap（annotated code）
+
+![[mdcwrap-annotated.png]]
+
+MdcTaskDecorator：提交时抓 MDC 快照、工人线程装回、finally 清（对比 getMdcTread 无 finally）。交互版 [[mdcwrap-annotated.html]]；机制 [[08-日志治理]]§四。
+
+## 23. 批注拆解 · injector（annotated code）
+
+![[injector-annotated.png]]
+
+ExtLogicSqlInjector+MysqlInsertAllBatch：保留官方方法再注入批量插入、foreach 多值 INSERT。交互版 [[injector-annotated.html]]；机制 [[09-Dao 与 Entity 设计]]§四。
+
+## 24. 批注拆解 · audit（annotated code）
+
+![[audit-annotated.png]]
+
+DataChangeLogInterceptor：ThreadLocal 存操作人、守 Executor.update、整条 SQL 还原、Kafka 主路 MySQL 兜底。交互版 [[audit-annotated.html]]；机制 [[09-Dao 与 Entity 设计]]§六。
+
+## 25. 批注拆解 · lease（annotated code）
+
+![[lease-annotated.png]]
+
+任务租约+CAS：条件 UPDATE 抢锁、受影响行数裁决、fencing 防旧持有者、LeaseLost 静默退出。交互版 [[lease-annotated.html]]；机制 [[10-指标上报链路]]§五。
+
+## 26. 批注拆解 · visibility（annotated code）
+
+![[visibility-annotated.png]]
+
+发布前可见性断言：broker ack 不算数、ES 回查、不完整不算、等值恢复刻度、SQL 权威。交互版 [[visibility-annotated.html]]；机制 [[10-指标上报链路]]§七。
+
+## 27. 批注拆解 · nacosreg（annotated code）
+
+![[nacosreg-annotated.png]]
+
+NacosRegistry：FailbackRegistry 重试底座、URL 翻译实例、先拉后推、订阅去重、默认临时实例。交互版 [[nacosreg-annotated.html]]；机制 [[13-Nacos 面试题设计与评分卡]]§六/§十。
+
+## 28. 批注拆解 · mqtt（annotated code）
+
+![[mqtt-annotated.png]]
+
+ReportEventListener：try-with-resources 启动即断、AtomicLong 沉默看门狗、断线不重订阅。交互版 [[mqtt-annotated.html]]；机制 [[15-IoT与设备数据采集]]§五。
+
+## 29. 批注拆解 · strategy（annotated code）
+
+![[strategy-annotated.png]]
+
+策略+注册表：List 自动收集、toMap merge 防撞名、按类型挑实现、加类型只加一个 Bean。交互版 [[strategy-annotated.html]]；机制 [[12-设计模式、最佳实践与设计缺陷]]§2.1。
+
+## 30. 批注拆解 · svcsh（annotated code）
+
+![[svcsh-annotated.png]]
+
+shutdown.sh+startup.sh：kill 通知、2s×200 轮询、120 次(约240s)强杀、只保证进程死不保证排空。交互版 [[svcsh-annotated.html]]；机制 [[17-后端运行素养]]§一。
+
+## 31. 批注拆解 · acl 配置+依赖（annotated code）
+
+![[aclcfg-annotated.png]]
+
+端口在这 DB 地址不在、占位符复用、循环引用开关历史妥协、单一数据源 starter、ZIP layout+thin-jar。交互版 [[aclcfg-annotated.html]]；机制 [[07-技术TODO]] L1 / [[02-模块地图]]。
+
+## 32. 动画 · acl 启动全流程（52s 交互 HTML）
+
+**交互版 [[acl-startup-flow.html]]**（单文件零依赖，浏览器打开；播放/暂停/拖进度/7 跳幕/倍速，`#t=秒` 深链）。导出备份 ![[acl-startup-flow.mp4]]。
+
+7 场景：开店宣言→Nacos 拉配置(15–38 行)→Bean/Tomcat(84/345)→Dubbo check=false 登记(79–82)→读接口不查身份→写门禁只看头→「配置先于一切；校验推迟到调用」。1080p30 静默中文字幕；项目在 assets/video/acl-flow/；配套 [[L1-动手-acl启动]]。
+
+## 33. 批注拆解 · gdapply（annotated code）
+
+![[gdapply-annotated.png]]
+
+提交侧：取 username/手写校验/查DB防重(非Redis)/连写3表/编程式事务保原子/L134丢栈。交互版 [[gdapply-annotated.html]]；机制 [[07-技术TODO]] L★。
+
+## 34. 批注拆解 · gdpoll（annotated code）
+
+![[gdpoll-annotated.png]]
+
+接管侧：15s注册/tryLock单实例/扫operating/查LVS get_status/回写suc-fail/推倚天/失败回滚。交互版 [[gdpoll-annotated.html]]；机制 [[07-技术TODO]] L★。
+
+## 35. 批注拆解 · gdcallback（annotated code）
+
+![[gdcallback-annotated.png]]
+
+回调：无鉴权内网信任/委托抽象服务/TASK_AGREE缺break落default/上层catch不吞栈。交互版 [[gdcallback-annotated.html]]；机制 [[07-技术TODO]] L★。
+
+## 36. 批注拆解 · newold（新老对照 acl vs dgw）
+
+![[newold-annotated.png]]
+
+acl 声明式事务/集中校验是进步；但仍手动取 username、远程调用包事务内（新缺陷）。交互版 [[newold-annotated.html]]；机制 [[07-技术TODO]] L★ / [[12-设计模式、最佳实践与设计缺陷]]。
+
+## 37. 批注拆解 · autocfg（自动装配入口）
+
+![[autocfg-annotated.png]]
+
+spring.factories 被 SpringFactoriesLoader 读→@Configuration→Bean；@ConditionalOnBean 闸门；Boot3.0 改 imports。交互版 [[autocfg-annotated.html]]；机制 [[07-技术TODO]] L2。
+
+## 38. 批注拆解 · autocond（条件装配与 starter 差异）
+
+![[autocond-annotated.png]]
+
+OnMissingBean 退让 vs redis 无条件对照；spring.factories 实 24 个。交互版 [[autocond-annotated.html]]；机制 [[07-技术TODO]] L2。
+
+## 39. 批注拆解 · melos（2026 最新干净 starter 样板）
+
+![[melos-annotated.png]]
+
+接口→实现绑定点=@Bean 返回点（溯源钥匙）；ConditionalOnMissingBean 退让；构造器注入+final+单测。交互版 [[melos-annotated.html]]；机制 [[07-技术TODO]] L2。
+
+## 40. 批注拆解 · trace（Java 引用溯源：代码+流程）
+
+![[trace-annotated.png]]
+
+编译期 import 显式 vs 运行期接线隐蔽；含真实调用方 S-common-ops FaultMelosDeliveryDispatcher；四步溯源（绑定点→清单→IDE→运行期）对应真实行。交互版 [[trace-annotated.html]]；机制 [[04-starter 是什么]]§十一。
+
+## 41. 时序 · autoconfig-sequence（自动装配链：构建期 vs 启动期）
+
+![[autoconfig-sequence.png]]
+
+七泳道五阶段：构建只放 jar；启动读清单→解析→条件闸→登记→实例化→注入。条件闸在登记前、装配=接线。交互版 [[autoconfig-sequence.html]]（3.3.4 重跑＋trace 动画）；机制 [[04-starter 是什么]]§〇。
+
+## 42. 批注 · dubbo（Dubbo 四件套：暴露/引用/契约/starter）
+
+![[dubbo.png]]
+
+九批注答四问：@DubboService 注册暴露、消费方只依赖接口、check=false 解顺序耦合、S-DubboApi 契约 jar；org.apache 现代包名、registry-nacos。源码 dubbo-annotated.html；机制 [[07-技术TODO]]L4.1。
+
+## 43. 时序 · dubbo-rpc-sequence（Dubbo 远程调用链）
+
+![[dubbo-rpc-sequence.png]]
+
+五泳道三阶段：启动登记/注入代理；调用打包/序列化/Netty 发送；提供方反序列化→按接口名找 impl 反射→回传。接口名贯穿三处。交互版 [[dubbo-rpc-sequence.html]]；机制 [[07-技术TODO]]L4。
+
+## 44. 批注 · dubbospi（Dubbo SPI）
+
+![[dubbospi.png]]
+
+名字=类名 按名加载；对比 Java SPI 全加载；RegistryFactory 也走 SPI。 源码 dubbospi-annotated.html；机制 [[07-技术TODO]]L4。
+
+## 45. 批注 · dubbofilter（Filter 链+隐式传参）
+
+![[dubbofilter.png]]
+
+@Activate 自动激活；setAttachment=traceId 跨服务载体；invoker.invoke=AOP 环绕枢纽；MDC.clear 防串。 源码 dubbofilter-annotated.html；机制 [[07-技术TODO]]L4。
+
+## 46. 批注 · dubboexc（ExceptionFilter 全文）
+
+![[dubboexc.png]]
+
+仅提供方侧；异常分类 ladder（checked/签名/同jar/JDK/com.didi/Rpc 直返）其余包 RuntimeException 回传；catch-all 兜底。全文102行。源码 dubboexc-annotated.html。
+
+## 47. 批注 · dubbometrics（MetricsFilter 全文）
+
+![[dubbometrics.png]]
+
+仅提供方侧；startTime+finally 环绕计时；消费方 IP/应用标签；异常计数+响应时间 timer。全文62行。源码 dubbometrics-annotated.html。
+
+## 48. 批注 · mdcbase（日志基座 MDC+LogUtils）
+
+![[mdcbase.png]]
+
+MDC=ThreadLocal map；traceid 全链/spanid 单模块/cspanid 父子桥/DL_TAG 事件标签；put→log→remove 防串；%X{KEY} 读当前线程 MDC、:- 为默认。源码 mdcbase-annotated.html；机制 [[07-技术TODO]]L5.1。
+
+## 49. 批注 · xxljobtrace（定时任务 traceId）
+
+![[xxljobtrace.png]]
+
+无 HTTP 上游→@Around 切面在 task.execute 前自生成 traceId/spanid；proceed 放行；clear 防线程池串。全文32行。源码 xxljobtrace-annotated.html。
+
+## 50. 批注 · logpipe（落盘与采集）
+
+![[logpipe.png]]
+
+AsyncAppender 异步；discardingThreshold=0 平时不丢、neverBlock=true 过载不拖业务；filebeat→logstash(grok/date)→ES。凭证略。源码 logpipe-annotated.html。
+
+## 51. 时序 · traceflow-sequence（traceId/spanid 全程流向）
+
+![[traceflow-sequence.png]]
+
+六泳道三阶段：HTTP 入口建链(T,S_A)；A 生成 C1 经 attachment 过网络；B 读回 C1 当 spanid→父子串上；回传+clear。答「为何 B.spanid=A.cspanid」。交互版 [[traceflow-sequence.html]]。
+
+## 52. 批注 · dsroute（动态数据源路由）
+
+![[dsroute.png]]
+
+拿连接那一刻定库：AbstractRoutingDataSource 问 ThreadLocal<Deque> 栈顶；切面压栈/弹栈支持嵌套；@Order(-9) 先于事务。源码 dsroute-annotated.html。
+
+## 53. 批注 · dscfg（数据源装配）
+
+![[dscfg.png]]
+
+@Primary 让 DynamicDataSource 默认注入；路由表 key→真实池+默认兜底；@MapperScan+@ConditionalOnBean/MissingBean 装配。源码 dscfg-annotated.html。
+
+## 54. 批注 · dsmapper（ExtBaseMapper+TypeHandler）
+
+![[dsmapper.png]]
+
+基接口继承 MyBatis-Plus CRUD+批量插入；TypeHandler 做 java↔JDBC 桥（写 setParameter/读 getResult）。源码 dsmapper-annotated.html。
+
+## 55. 批注 · exchandle（异常治理全路径）
+
+![[exchandle.png]]
+
+GD 类体全文+路径链+四类分流表：校验三类早退不报警不 log.error；Business 不报警但 log.error；ThridParty 邮件第三方早退；其余 Runtime Dchat 报警+log.error。Kafka 已注释停用。源码 exchandle-annotated.html。
+
+## 56. 批注 · metriccfg（指标埋点入口）
+
+![[metriccfg.png]]
+
+入口=MetricClient；自研 HTTP 推送(RestTemplate 5s/10s 超时)非 Micrometer 导出；流向见 10。全文36行。源码 metriccfg-annotated.html。
+
+## 57. 批注 · excalarm（异常报警与通知 EM 全文）
+
+![[excalarm.png]]
+
+EM 中和版+三级定位(174→87行：真实骨架+同型省略标记保真；核心3=报警入口/Dchat/Kafka停用 强高亮⭐，余11次级无高亮)：@Developer 三级定责任人；build 组 stack/app/TRACE_ID；Dchat 主路(L201)；第三方邮件(L141)；Kafka(L148)/默认邮件(L202-207)已注释停用；parseMsg 4 段拆。源码 excalarm-annotated.html。
+
+## 58. 时序 · metricpipe-sequence（指标上报链路）
+
+![[metricpipe-sequence.png]]
+
+7 泳道 4 阶段：Dubbo 分页→幂等归档 receive_record→租约+CAS 状态机→同事务 outbox→publishOutbox→Kafka/Flink→ES；发布前回读 ES 可见性断言；查询按时段选已发布(SQL 版本权威)。交互版 [[metricpipe-sequence.html]]；机制 [[10-指标上报链路]]。
+
+## 59. 批注 · outbox（设计代码作图：enqueue 落箱 + publishOutbox 投递）
+
+![[outbox-annotated.png]]
+
+设计代码一律作图的首例：真实控制流＋同型省略＋三级定位。⭐核心4＝事务内幂等落箱 L44／并发撞键回查冻结行 L47／租约批量领取 claimBatch L177／领取+回查一致 require L186；次级＝findByKey L38／checkSameContent L40／findDue L168。桥接：enqueue 只落箱不投递，投递=publishOutbox 另一方法。交互版 [[outbox-annotated.html]]；机制 [[10-指标上报链路]]§四。
+
+## 验证页（learning-lab）
+
+![[04-lab-preview.png]]
+
+👉 交互版：[[04-lab.html]] · 04 starter 五题手写练习（先写→复制判分→揭示对照）
+
 ## 维护：再生成与同步
+
+**作图规范（2026-12-07 立）**：① 重点标注——关键行/注记加 ⭐，图顶加「重点速览」条(2-3 结论)；② 代码注解——关键代码行行内追加灰色斜体 `// ← 中文解释`，不只靠右栏；③ 代码尽量类体全文无删减；④ 示意/非本仓代码必须标「非本仓文件」。⑤ 路径/流程类图必带「路径链」横条（A→B→C 一行主干），先主干后细节。⑥ 高亮/⭐/行内注解必须落在「实现该论断的那一行」，不得圈方法签名/包围行（如 dev 跳过应圈 isDev 判断行而非方法名）。⑦ 中和版保真减臃：控制流/签名/关键调用=真实原文逐字（零失真）；仅同型 setter/append 连跑折叠为「⋯ L范围·同型略」省略标记（可回源），不编造 prose 伪代码。⑧ 三级定位防「全屏重点」：⭐+强高亮=核心(≤3-4)；编号无高亮=次级注解；灰斜体=上下文。图顶「三级定位」条说明。⑨ 防复发 gate：badge 内容锚定（按实现语句原文唯一定位，不手挑行号）；渲染后跑签名探测器（badge 落方法签名行=可疑，参数注入/入口声明类论断除外）自动 flag；多文件按文件+行号定位。⑩ 设计/机制代码一律作图（2026-12-15 立）：文档里讲设计模式的代码段不留纯代码块堆砌，转批注中和版＋三级定位＋内容锚定（首例 outbox §59）；纯文字只留结论/生活类比/取舍，代码进图。行内注解 `.ic` 按徽章号建键、CSS 须定义，否则不渲染。
 
 源产物在 `podman/.archify/`（archify finalize 输出）。更新一张图分三步：
 
