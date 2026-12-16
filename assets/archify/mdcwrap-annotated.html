@@ -1,0 +1,45 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · MdcTaskDecorator（跨线程账本搬运工：提交时快照、干活前装回、干完必清）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · MdcTaskDecorator（跨线程账本搬运工：提交时快照、干活前装回、干完必清）</h1><div class="sub">左：S-ServiceConfig MdcTaskDecorator 关键行；右：逐条批注。机制见 08§四；与 12§3.13 是同一段 decorate。</div><div class="wrap"><div class="code"><h4>MdcTaskDecorator.java</h4>
+<div class="ln"><span class="n">26</span><span>public Runnable decorate(Runnable runnable) {</span></div>
+<div class="ln"><span class="n">27</span><span class="hl" style="background:#0891b240">  Map&lt;String, String&gt; map = MDC.getCopyOfContextMap();</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">28</span><span class="hl" style="background:#7c3aed40">  return () -&gt; {</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">31</span><span class="hl" style="background:#05966940">    MDC.setContextMap(map);</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">33</span><span class="hl" style="background:#d9770640">    runnable.run();</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n">36</span><span>  } finally {</span></div>
+<div class="ln"><span class="n">37</span><span class="hl" style="background:#db277740">    MDC.clear();</span><span class="b" style="background:#db2777">6</span></div>
+</div><div class="notes">
+<div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>包装器的入口<span class="tag">L26</span></h3><p>📌 TaskDecorator（Spring 留的任务包装钩子）在任务提交进线程池时先调 decorate，把原任务包一层再交出去。项目里各处线程池都用 <code>setTaskDecorator</code> 统一挂上它。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>提交那一刻抓快照<span class="tag">L27</span></h3><p><code>getCopyOfContextMap</code> 把提交线程的 MDC（线程私有的日志小账本）整本复印一份。⚠️ 这行跑在提交时的主线程上，不是异步执行时；复印的是提交那一刻的编号。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>交出去的是包好的新任务<span class="tag">L28</span></h3><p>返回的 lambda（匿名函数体）才是线程池真正排到的新任务，快照被它揣在怀里带去工人线程。好比快递揽件时把复印好的运单一起带上，送到另一个窗口。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>干活前把账本装回<span class="tag">L31</span></h3><p>工人线程先用 <code>setContextMap</code> 把快照装回自己的账本；L30 先判断快照非空，免得主线程本来没账本时装报错。这样异步日志打的 traceId 和主线程是同一个。</p></div>
+<div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>这才跑原任务<span class="tag">L33</span></h3><p><code>runnable.run()</code> 执行业务任务本身，此时账本已就位，它打的每条日志都自动带上追踪号。任务抛异常会被外层 catch 接住记进日志，不会甩给线程池。</p></div>
+<div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>成败都要清账<span class="tag">L37</span></h3><p>✅ <code>MDC.clear()</code> 放在 finally（L36，成败都会执行的收尾步骤）里，池线程要复用，不清就串号。⚠️ 08§四上面那段 getMdcTread 没有 finally 这层，中途抛异常账本就清不掉。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

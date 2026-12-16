@@ -1,0 +1,70 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 倚天回调 ⑫（无鉴权靠内网信任；TASK_AGREE 缺 break 落 default）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 倚天回调 ⑫（无鉴权靠内网信任；TASK_AGREE 缺 break 落 default）</h1><div class="sub">左：回调控制器与 S-yt-starter 抽象服务的连续完整段（真实行号，徽章行高亮，其余为上下文行）；右：逐条批注。机制见 07 L★。</div><div class="wrap"><div class="code">
+<h4>LoadBalanceYtCallbackController.java · L25–39 · 回调入口（全类）</h4>
+<div class="ln"><span class="n">25</span><span class="t hl" style="background:#e11d4840">@RequestMapping("/v1/yt/callback")</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">26</span><span class="t">@Slf4j</span></div>
+<div class="ln"><span class="n">27</span><span class="t">public class LoadBalanceYtCallbackController {</span></div>
+<div class="ln"><span class="n">28</span><span class="t"></span></div>
+<div class="ln"><span class="n">29</span><span class="t">	@Autowired</span></div>
+<div class="ln"><span class="n">30</span><span class="t">	private IYtBaseCallBackService baseCallService;</span></div>
+<div class="ln"><span class="n">31</span><span class="t"></span></div>
+<div class="ln"><span class="n">32</span><span class="t">	@PostMapping()</span></div>
+<div class="ln"><span class="n">33</span><span class="t">	public HttpResult commonCallBack(@RequestBody YtBpmCallBackParamDto callbackParam, HttpServletRequest request, HttpServletResponse response) throws BusinessException {</span></div>
+<div class="ln"><span class="n">34</span><span class="t">		log.info("Entering LoadBalanceYtCallbackController commonCallBack param:{}", callbackParam);</span></div>
+<div class="ln"><span class="n">35</span><span class="t hl" style="background:#0891b240">		baseCallService.callback(callbackParam, request, response);</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">36</span><span class="t">		log.info("Leaving LoadBalanceYtCallbackController commonCallBack");</span></div>
+<div class="ln"><span class="n">37</span><span class="t">		return HttpResult.ok();</span></div>
+<div class="ln"><span class="n">38</span><span class="t">	}</span></div>
+<div class="ln"><span class="n">39</span><span class="t">}</span></div>
+<h4>IYtCallBackAbstractService.java · L30–50 · switch 分发与 catch</h4>
+<div class="ln"><span class="n">30</span><span class="t">                case PROCESS_FORCE_END:</span></div>
+<div class="ln"><span class="n">31</span><span class="t">                    forceEndCallBack(callBackParam, request);</span></div>
+<div class="ln"><span class="n">32</span><span class="t">                    break;</span></div>
+<div class="ln"><span class="n">33</span><span class="t">                case PROCESS_END:</span></div>
+<div class="ln"><span class="n">34</span><span class="t">                case END_NODE_REACHED:</span></div>
+<div class="ln"><span class="n">35</span><span class="t">                    processNormalEnd(callBackParam, request);</span></div>
+<div class="ln"><span class="n">36</span><span class="t">                    break;</span></div>
+<div class="ln"><span class="n">37</span><span class="t">                case TASK_SUBMIT:</span></div>
+<div class="ln"><span class="n">38</span><span class="t">                    taskSubmitCallBack(callBackParam, request);</span></div>
+<div class="ln"><span class="n">39</span><span class="t">                    break;</span></div>
+<div class="ln"><span class="n">40</span><span class="t hl" style="background:#7c3aed40">                case TASK_AGREE:</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">41</span><span class="t hl" style="background:#05966940">                    taskAgreeCallBack(callBackParam, request);</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">42</span><span class="t">                default:</span></div>
+<div class="ln"><span class="n">43</span><span class="t">                    log.info("no callback type config, skip yt callback param:{}", callBackParam);</span></div>
+<div class="ln"><span class="n">44</span><span class="t">                    break;</span></div>
+<div class="ln"><span class="n">45</span><span class="t">            }</span></div>
+<div class="ln"><span class="n">46</span><span class="t">        } catch (Exception e) {</span></div>
+<div class="ln"><span class="n">47</span><span class="t hl" style="background:#d9770640">            log.error("IYtCallBackAbstractService callback error", e);</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n">48</span><span class="t">            response.setStatus(500);</span></div>
+<div class="ln"><span class="n">49</span><span class="t">            throw new BusinessException(e);</span></div>
+<div class="ln"><span class="n">50</span><span class="t">        }</span></div>
+</div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>回调无鉴权<span class="tag">L25</span></h3><p>这个回调入口没有签名、token（令牌）或拦截器，像快递站不查证件就让人进门，全凭内网这道院墙。按规范内网回调也应验签。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>控制器只委托<span class="tag">L35</span></h3><p>控制器是个 39 行的小类，自己不处理业务，整体转交给 S-yt-starter 的抽象服务，像前台只负责收件事再转交，不亲自办件。按回调类型分发在抽象服务里做。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>switch 按回调类型分发<span class="tag">L40</span></h3><p>switch（多路分支）按回调类型走不同处理方法，像医院分诊台按症状把病人送去不同科室。TASK_AGREE（审批同意）是其中一个分支。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>TASK_AGREE 缺 break<span class="tag">L41</span></h3><p>TASK_AGREE 处理完没有 break（跳出开关），会顺势落进 default 再打一条「no callback type config」日志，像看完科室又被误带到「未登记」窗口。这条日志有误导性。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>上层 catch 不吞栈<span class="tag">L47</span></h3><p>抽象服务的 catch（捕获异常）带着异常对象打 error、置 500 并重抛，像把现场完整记录后再上报。堆栈没被吞，真正丢栈的 catch 在提交侧 L134 而不是这里。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

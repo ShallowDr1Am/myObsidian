@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 工单接管侧 ⑨–⑪（15s 扫 operating，tryLock 保单实例，失败回滚）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:13px;line-height:1.55}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><h1>批注拆解 · 条件装配与 starter 差异（OnMissingBean 退让；redis 无条件对照）</h1><div class="sub">左：intra 条件注解 + redis 无条件 @Bean 真实行；右：逐条批注。机制见 07 L2。</div><div class="wrap"><div class="code"><h4>IntraDruidMyBatisAutoConfig.java</h4><div class="ln"><span class="n">75</span><span>@Bean</span></div><div class="ln"><span class="n">76</span><span class="hl" style="background:#e11d4840">@ConditionalOnMissingBean</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">133</span><span>@Bean</span></div><div class="ln"><span class="n">134</span><span class="hl" style="background:#0891b240">@ConditionalOnMissingBean(DataSourceTransactionManager.class)</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">139</span><span>@Bean</span></div><div class="ln"><span class="n">141</span><span class="hl" style="background:#7c3aed40">@ConditionalOnMissingBean(DataChangeLogInterceptor.class)</span><span class="b" style="background:#7c3aed">3</span></div><h4>RedisAutoConfig.java（对照：基本无条件）</h4><div class="ln"><span class="n">75</span><span class="hl" style="background:#05966940">@Bean(MASTER_JEDIS)</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">83</span><span class="hl" style="background:#d9770640">@Bean(SLAVE_JEDIS)</span><span class="b" style="background:#d97706">5</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>用户定义了我就退让<span class="tag">L76</span></h3><p><code>@ConditionalOnMissingBean</code>：容器没有该类型 Bean 才装；业务自己定义了同名/同类型 Bean 时 starter 退让，避免冲突/双份。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>事务管理器也退让<span class="tag">L134</span></h3><p>同机制护住 DataSourceTransactionManager：业务自定义事务管理器时 starter 不抢。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>拦截器也退让<span class="tag">L141</span></h3><p>拦截器同机制退让；条件装配让 starter「可被覆盖」而非强塞。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>redis 基本无条件（差异）<span class="tag">L75</span></h3><p>⚠️ RedisAutoConfig 的 @Bean 大多不带 @Conditional：骨架同（factories+@Configuration+@Bean）但条件用得不一致，并非 31 个完全同模式。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>主从两 Bean<span class="tag">L83</span></h3><p>redis 产 master/slave 两个<b>同类型</b> JedisWrapper，必须 @Bean 命名 + 注入 @Qualifier（否则同类型多 Bean 歧义报错）；业务只注入 codisService（包 master），slave 仅 CodisAutomaticDetection 探测用、auto.change 默认 false，故 slave 半legacy。📌 spring.factories 实 24 个（31 是模块数）。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

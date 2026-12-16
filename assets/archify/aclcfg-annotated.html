@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · acl 配置+依赖（端口在这、DB 地址不在；thin-jar 只打自己）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · acl 配置+依赖（端口在这、DB 地址不在；thin-jar 只打自己）</h1><div class="sub">左：application.properties 与 pom.xml 关键行；右：逐条批注。机制见 07 L1 / 02。</div><div class="wrap"><div class="code"><h4>application.properties（13 行）</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#e11d4840">server.port=8074</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">10</span><span class="hl" style="background:#0891b240">xxl.job.executor.app-name=${spring.application.name}</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">13</span><span class="hl" style="background:#7c3aed40">spring.main.allow-circular-references=true</span><span class="b" style="background:#7c3aed">3</span></div><h4>pom.xml（依赖与打包）</h4><div class="ln"><span class="n">22</span><span class="hl" style="background:#05966940">  &lt;artifactId&gt;S-datasource-stable-starter&lt;/artifactId&gt;</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">151</span><span class="hl" style="background:#d9770640">  &lt;layout&gt;ZIP&lt;/layout&gt;</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">156</span><span class="hl" style="background:#db277740">  &lt;artifactId&gt;${artifactId}&lt;/artifactId&gt;  &lt;!-- includes 只留自己 --&gt;</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>端口在这、数据库地址不在这<span class="tag">L1</span></h3><p>本地文件只管端口/应用名；全篇没有 DB 地址——连接串在 Nacos 的 datasource.properties（回答「为什么没有数据库地址」）。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>占位符复用<span class="tag">L10</span></h3><p><code>${spring.application.name}</code> 引用第 2 行，改一处两处生效，避免名字写两遍漂移。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>循环引用开关是历史妥协<span class="tag">L13</span></h3><p>⚠️ <code>allow-circular-references=true</code> 放行 Bean 互相依赖；Boot 2.6+ 默认禁止，规范做法是解耦而不是开开关。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>只引一个数据源 starter<span class="tag">L22</span></h3><p>最简服务只依赖 <code>S-datasource-stable-starter</code> 一个数据源 starter（多源服务才引多个），对照 02 判别法。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>ZIP layout 为外置依赖铺路<span class="tag">L151</span></h3><p><code>layout=ZIP</code> 换成 PropertiesLauncher，启动时才能用 <code>loader.path</code> 指外部 lib 目录。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>只打自己代码=thin-jar<span class="tag">L156</span></h3><p>includes 只留本模块 artifact，依赖不打进 jar——jar 小、依赖外置共享（见 02/17）。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

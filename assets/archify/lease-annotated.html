@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 任务租约+CAS（一条条件 UPDATE 裁决谁来干活）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 任务租约+CAS（一条条件 UPDATE 裁决谁来干活）</h1><div class="sub">左：S-report-service MetricJobMapper / MetricPipelineService 关键行；右：逐条批注。机制见 10§五。</div><div class="wrap"><div class="code"><h4>MetricJobMapper.java · claim()</h4><div class="ln"><span class="n">88</span><span class="hl" style="background:#e11d4840">UPDATE rack_metric_job SET lease_token=#{leaseToken}, lease_until=...</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">90</span><span class="hl" style="background:#0891b240">WHERE ... AND (lease_until IS NULL OR lease_until &lt;= #{now})</span><span class="b" style="background:#0891b2">2</span></div><h4>MetricPipelineService.java · processJobs()</h4><div class="ln"><span class="n">303</span><span class="hl" style="background:#7c3aed40">if (metricJobMapper.claim(..., token, leaseUntil, now) != 1) continue;</span><span class="b" style="background:#7c3aed">3</span></div><h4>MetricJobMapper.java · 后续写入的 WHERE</h4><div class="ln"><span class="n">112</span><span class="hl" style="background:#05966940">AND lease_token=#{leaseToken} AND lease_until &gt; #{now}</span><span class="b" style="background:#059669">4</span></div><h4>MetricPipelineService.java · assertOwner() / catch</h4><div class="ln"><span class="n">875</span><span class="hl" style="background:#d9770640">if (!token.equals(locked.getLeaseToken()) || ...) throw new LeaseLost();</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">307</span><span class="hl" style="background:#db277740">catch (LeaseLost ignored) { /* 别人接管了，静默退出 */ }</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>抢任务先换占用牌<span class="tag">L88</span></h3><p>租约（限时占用牌）：抢到任务就把自己的 token（凭证编号）和到期时间写进这一行。像在会议室白板上写下自己的名字和离开时间。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>没人占或已过期才让抢<span class="tag">L90</span></h3><p>CAS（比较并交换）把条件写进 <code>UPDATE</code>：占用牌为空或已过期才允许改名。数据库保证同时来抢的两个人里只有一个成功。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>受影响行数裁决<span class="tag">L303</span></h3><p><code>UPDATE</code> 恰好影响 1 行才算抢到，0 行说明别人抢先，直接跳过看下一个任务。不用额外加分布式锁，一条 SQL 就分出胜负。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>fencing 令牌防旧持有者<span class="tag">L112</span></h3><p>fencing（栅栏凭证）只认最新令牌：之后每次写都要带上自己的 token 和未过期时间。像酒店换了门锁，旧房客手里的旧钥匙再也开不开门。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>动手前先验牌<span class="tag">L875</span></h3><p><code>assertOwner</code> 在关键动作前重读任务行：token 不是自己的或租约已过期，立刻抛 <code>LeaseLost</code>。分布式里「以为还持有锁」比「没拿到锁」更危险。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>租约丢了就静默退出<span class="tag">L307</span></h3><p>捕获 <code>LeaseLost</code> 后不改任何状态，只记一条调试日志，因为别人可能已经在干。旧执行者安静离场，不碰新持有者的成果。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

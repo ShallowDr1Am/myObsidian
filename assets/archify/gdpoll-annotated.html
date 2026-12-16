@@ -1,0 +1,124 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 工单接管侧 ⑨–⑪（15s 扫 operating，tryLock 保单实例，失败回滚）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:13px;line-height:1.55}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 工单接管侧 ⑨–⑪（15s 扫 operating，tryLock 保单实例，失败回滚）</h1><div class="sub">左：LoadBalanceApplyServiceImpl 与 S-local-task-starter 的连续完整方法体（真实行号，徽章行高亮，其余为上下文行）；右：逐条批注。机制见 07 L★。</div><div class="wrap"><div class="code">
+<h4>LoadBalanceApplyServiceImpl.java · L2745–2750 · afterPropertiesSet 注册定时任务</h4>
+<div class="ln"><span class="n">2745</span><span class="t">    }</span></div>
+<div class="ln"><span class="n">2746</span><span class="t"></span></div>
+<div class="ln"><span class="n">2747</span><span class="t">    @Override</span></div>
+<div class="ln"><span class="n">2748</span><span class="t">    public void afterPropertiesSet() throws Exception {</span></div>
+<div class="ln"><span class="n">2749</span><span class="t hl" style="background:#e11d4840">        scheduleLocalTaskService.register("DgwQueryUuidTask", 15, TimeUnit.SECONDS, this::queryUuidResultTask);</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">2750</span><span class="t">    }</span></div>
+<h4>ScheduleLocalTaskServiceImpl.java · L70–85 · 任务执行包装（tryLock 抢锁）</h4>
+<div class="ln"><span class="n">70</span><span class="t">        log.info("ScheduleLocalTaskServiceImpl {} start", jobName);</span></div>
+<div class="ln"><span class="n">71</span><span class="t">        //put trace</span></div>
+<div class="ln"><span class="n">72</span><span class="t">        String traceId = LogUtils.generateTraceId();</span></div>
+<div class="ln"><span class="n">73</span><span class="t">        MDC.put(LogUtils.TRACE_ID, traceId);</span></div>
+<div class="ln"><span class="n">74</span><span class="t">        long expiredTime = unit.toMillis(time);</span></div>
+<div class="ln"><span class="n">75</span><span class="t">        String key = appName + "_" + jobName;</span></div>
+<div class="ln"><span class="n">76</span><span class="t">        String value = UUID.randomUUID().toString();</span></div>
+<div class="ln"><span class="n">77</span><span class="t hl" style="background:#0891b240">        boolean tryLock = codisService.tryLock(key, value, expiredTime, 1000);</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">78</span><span class="t">        if (!tryLock) {</span></div>
+<div class="ln"><span class="n">79</span><span class="t">            log.info("ScheduleLocalTaskServiceImpl {} lock fail", jobName);</span></div>
+<div class="ln"><span class="n">80</span><span class="t">            return;</span></div>
+<div class="ln"><span class="n">81</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">82</span><span class="t">        long cur = System.currentTimeMillis();</span></div>
+<div class="ln"><span class="n">83</span><span class="t">        try {</span></div>
+<div class="ln"><span class="n">84</span><span class="t">            log.info("ScheduleLocalTaskServiceImpl {} start run", jobName);</span></div>
+<div class="ln"><span class="n">85</span><span class="t">            runnable.run();</span></div>
+<h4>LoadBalanceApplyServiceImpl.java · L1973–2015 · queryUuidResultTask 扫描主流程</h4>
+<div class="ln"><span class="n">1973</span><span class="t">    public void queryUuidResultTask() {</span></div>
+<div class="ln"><span class="n">1974</span><span class="t">        WorkorderLvsVipExample example = new WorkorderLvsVipExample();</span></div>
+<div class="ln"><span class="n">1975</span><span class="t hl" style="background:#7c3aed40">        example.createCriteria().andStatusEqualTo(DGW_EXEC_STATUS_OPERATING);</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">1976</span><span class="t">        List&lt;WorkorderLvsVip&gt; workorderLvsVipList = workorderLvsVipMapper.selectUuidByExample(example);</span></div>
+<div class="ln"><span class="n">1977</span><span class="t">        if (CollectionUtils.isNotEmpty(workorderLvsVipList)) {</span></div>
+<div class="ln"><span class="n">1978</span><span class="t">            log.info("queryUuidResultTask apply list uuid size:{}", workorderLvsVipList.size());</span></div>
+<div class="ln"><span class="n">1979</span><span class="t">            HashMap&lt;String, String&gt; qryUuidStatusMap = Maps.newHashMap();</span></div>
+<div class="ln"><span class="n">1980</span><span class="t">            for (WorkorderLvsVip workorderLvsVip : workorderLvsVipList) {</span></div>
+<div class="ln"><span class="n">1981</span><span class="t">                try {</span></div>
+<div class="ln"><span class="n">1982</span><span class="t">                    if (StringUtils.isNotBlank(workorderLvsVip.getUuid())) {</span></div>
+<div class="ln"><span class="n">1983</span><span class="t">                        DgwUuidResult dgwUuidResult = this.queryLvsResult(getWarehouseByRoomName(workorderLvsVip.getRoomName()), workorderLvsVip.getCluster(), workorderLvsVip.getOrderId(), workorderLvsVip.getUuid(), true);</span></div>
+<div class="ln"><span class="n">1984</span><span class="t">                        qryUuidStatusMap.put(dgwUuidResult.getUuid(), dgwUuidResult.getResult());</span></div>
+<div class="ln"><span class="n">1985</span><span class="t">                    }</span></div>
+<div class="ln"><span class="n">1986</span><span class="t">                } catch (BusinessException e) {</span></div>
+<div class="ln"><span class="n">1987</span><span class="t">                    log.error("queryUuidResultTask apply error:{}", workorderLvsVip);</span></div>
+<div class="ln"><span class="n">1988</span><span class="t">                    alarmService.netWorkDcAlarm(workorderLvsVip, e);</span></div>
+<div class="ln"><span class="n">1989</span><span class="t">                }</span></div>
+<div class="ln"><span class="n">1990</span><span class="t">            }</span></div>
+<div class="ln"><span class="n">1991</span><span class="t">            List&lt;String&gt; orderIds = workorderLvsVipList.stream().map(WorkorderLvsVip::getOrderId).distinct().collect(Collectors.toList());</span></div>
+<div class="ln"><span class="n">1992</span><span class="t">            for (String orderId : orderIds) {</span></div>
+<div class="ln"><span class="n">1993</span><span class="t">                //如果出现主从延迟，可能会读不到suc状态，导致卡死</span></div>
+<div class="ln"><span class="n">1994</span><span class="t">                WorkorderLvsVipExample workorderLvsVipExample = new WorkorderLvsVipExample();</span></div>
+<div class="ln"><span class="n">1995</span><span class="t">                workorderLvsVipExample.createCriteria().andOrderIdEqualTo(orderId);</span></div>
+<div class="ln"><span class="n">1996</span><span class="t">                List&lt;WorkorderLvsVip&gt; workorderLvsVips = workorderLvsVipMapper.selectByExample(workorderLvsVipExample);</span></div>
+<div class="ln"><span class="n">1997</span><span class="t">                List&lt;String&gt; statusList = workorderLvsVips.stream().map(e -&gt; qryUuidStatusMap.getOrDefault(e.getUuid(), e.getStatus())).collect(Collectors.toList());</span></div>
+<div class="ln"><span class="n">1998</span><span class="t">                if (statusList.contains(DGW_EXEC_STATUS_OPERATING)) {</span></div>
+<div class="ln"><span class="n">1999</span><span class="t">                    continue;</span></div>
+<div class="ln"><span class="n">2000</span><span class="t">                }</span></div>
+<div class="ln"><span class="n">2001</span><span class="t">                List&lt;String&gt; createVipList = workorderLvsVips.stream()</span></div>
+<div class="ln"><span class="n">2002</span><span class="t">                        .filter(e -&gt; DgwApplyType.VIP.getValue() == e.getApplyType())</span></div>
+<div class="ln"><span class="n">2003</span><span class="t">                        .map(WorkorderLvsVip::getVip)</span></div>
+<div class="ln"><span class="n">2004</span><span class="t">                        .distinct().collect(Collectors.toList());</span></div>
+<div class="ln"><span class="n">2005</span><span class="t">                try {</span></div>
+<div class="ln"><span class="n">2006</span><span class="t">                    // callback 倚天，触发倚天的机器节点，流程继续流转</span></div>
+<div class="ln"><span class="n">2007</span><span class="t">                    // 暂时只支持资源申请</span></div>
+<div class="ln"><span class="n">2008</span><span class="t hl" style="background:#05966940">                    ytWorkflowService.triggerMachineNode(orderId, "", statusList.contains(DGW_EXEC_STATUS_FAIL) ? DGW_EXEC_STATUS_FAIL : DGW_EXEC_STATUS_SUC, createVipList);</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">2009</span><span class="t">                } catch (BusinessException e) {</span></div>
+<div class="ln"><span class="n">2010</span><span class="t">                    log.error("job triggerMachineNode error", e);</span></div>
+<div class="ln"><span class="n">2011</span><span class="t">                    //rollback status</span></div>
+<div class="ln"><span class="n">2012</span><span class="t hl" style="background:#d9770640">                    this.updateApplyOrderStatus(orderId, DGW_EXEC_STATUS_OPERATING);</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n">2013</span><span class="t">                    alarmService.sendDcAlarm("触发倚天节点失败", orderId, e.getMessage());</span></div>
+<div class="ln"><span class="n">2014</span><span class="t">                }</span></div>
+<div class="ln"><span class="n">2015</span><span class="t">            }</span></div>
+<h4>LoadBalanceApplyServiceImpl.java · L1898–1920 · queryLvsResult（L1983 处被调用）</h4>
+<div class="ln"><span class="n">1898</span><span class="t hl" style="background:#db277740">    public DgwUuidResult queryLvsResult(String warehouse, String cluster, String orderId, String uuid, boolean apply) throws BusinessException {</span><span class="b" style="background:#db2777">6</span></div>
+<div class="ln"><span class="n">1899</span><span class="t">        DgwUuidResult dgwUuidResult = new DgwUuidResult();</span></div>
+<div class="ln"><span class="n">1900</span><span class="t">        dgwUuidResult.setUuid(uuid);</span></div>
+<div class="ln"><span class="n">1901</span><span class="t">        DgwExecuteResponse response = apiServerService.queryExecuteResult(uuid, cluster, warehouse);</span></div>
+<div class="ln"><span class="n">1902</span><span class="t">        if (response == null) {</span></div>
+<div class="ln"><span class="n">1903</span><span class="t">            throw new BusinessException(String.format("查询uuid:[%s]日志返回结果为空", uuid));</span></div>
+<div class="ln"><span class="n">1904</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">1905</span><span class="t">        String finalResult = "";</span></div>
+<div class="ln"><span class="n">1906</span><span class="t">        if (response.getStatus() != null) {</span></div>
+<div class="ln"><span class="n">1907</span><span class="t">            //保存返回结果到工单表</span></div>
+<div class="ln"><span class="n">1908</span><span class="t">            String status = response.getStatus();</span></div>
+<div class="ln"><span class="n">1909</span><span class="t">            //避免错误信息长度超出限制</span></div>
+<div class="ln"><span class="n">1910</span><span class="t">            String returnReason = response.getReason();</span></div>
+<div class="ln"><span class="n">1911</span><span class="t">            String reason = returnReason.substring(0, Math.min(255, returnReason.length()));</span></div>
+<div class="ln"><span class="n">1912</span><span class="t">            //如果是工单申请类型</span></div>
+<div class="ln"><span class="n">1913</span><span class="t">            String vip = apply ? response.getVip() : "";</span></div>
+<div class="ln"><span class="n">1914</span><span class="t">            //统一状态</span></div>
+<div class="ln"><span class="n">1915</span><span class="t">            finalResult = this.checkStatus(status);</span></div>
+<div class="ln"><span class="n">1916</span><span class="t hl" style="background:#0ea5e940">            this.saveUuidAck(orderId, vip, uuid, finalResult, reason, apply);</span><span class="b" style="background:#0ea5e9">7</span></div>
+<div class="ln"><span class="n">1917</span><span class="t">            dgwUuidResult.setReason(reason);</span></div>
+<div class="ln"><span class="n">1918</span><span class="t">        } else {</span></div>
+<div class="ln"><span class="n">1919</span><span class="t">            finalResult = DGW_EXEC_STATUS_FAIL;</span></div>
+<div class="ln"><span class="n">1920</span><span class="t">            this.saveUuidAck(orderId, "", uuid, DGW_EXEC_STATUS_FAIL, "", apply);</span></div>
+</div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>15s 定时注册<span class="tag">L2749</span></h3><p>Bean（Spring 托管的组件）初始化收尾时登记一个本地定时任务，每 15 秒跑一次 <code>queryUuidResultTask</code>，像入住后立刻定好循环闹钟。此后不用人催，它自己按时去查结果。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>tryLock 保单实例<span class="tag">L77</span></h3><p>任务跑之前先在 Redis 里 <code>tryLock</code>（尝试抢锁），锁名是应用名加任务名，像多家分店抢同一间库房的唯一钥匙。多实例部署时只有抢到钥匙的那台真正执行，其余直接返回。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>只扫 operating<span class="tag">L1975</span></h3><p>查询条件只挑状态为 operating（执行中）的工单，像快递员只清点「运输中」的包裹。其余状态的工单完全不碰。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>推倚天下一节点<span class="tag">L2008</span></h3><p>一张工单下的 VIP 结果都齐了，就调 <code>triggerMachineNode</code> 推倚天流程走到下一节点，像接力赛跑完这一棒把棒交给下一位。只要有一个失败就整体按失败上报。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>推失败回滚 operating<span class="tag">L2012</span></h3><p>推倚天失败就把状态改回 operating（执行中）等下一轮重试，并发 DC（内部即时通讯）告警，像投递失败的包裹放回货架等再投。这里 <code>log.error</code> 带了异常对象，不丢栈。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>查 LVS 外部结果<span class="tag">L1898</span></h3><p><code>queryLvsResult</code> 拿 uuid（执行回执号）去问 LVS（底层负载均衡执行层）要结果，像拿着取件码打电话问驿站包裹到哪了。查不到返回就抛错。</p></div><div class="note" style="border-left-color:#0ea5e9"><h3><span class="b" style="background:#0ea5e9">7</span>回写 suc/fail<span class="tag">L1916</span></h3><p><code>saveUuidAck</code> 把问到的结果写回工单表，工单从此离开 operating（执行中），像电话问完物流后把包裹状态改成已签收。原因字段截到 255 字符防止超长。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

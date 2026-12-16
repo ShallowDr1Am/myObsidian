@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · ReportEventListener（MQTT 订阅启动即断，沉默看门狗兜底）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · ReportEventListener（MQTT 订阅启动即断，沉默看门狗兜底）</h1><div class="sub">左：SPMS 上报链路三个类的关键行；右：逐条批注。机制见 15§五。</div><div class="wrap"><div class="code"><h4>ReportEventListener.java</h4>
+<div class="ln"><span class="n">33</span><span class="hl" style="background:#e11d4840">  try (MqttClient mqttClient = mqttHelper.createClient()) {</span><span class="b" style="background:#e11d48">1</span></div>
+<h4>ReportMqCallback.java</h4>
+<div class="ln"><span class="n">55</span><span class="hl" style="background:#0891b240">  private final AtomicLong lastReportAt = new AtomicLong(...);</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">63</span><span class="hl" style="background:#7c3aed40">  public void connectionLost(@Nullable Throwable throwable) {</span><span class="b" style="background:#7c3aed">3</span></div>
+<h4>ReportHealthIndicator.java</h4>
+<div class="ln"><span class="n">45</span><span class="hl" style="background:#05966940">  ...silentMillis &gt; silenceMillis ? Health.down() : Health.up();</span><span class="b" style="background:#059669">4</span></div>
+</div><div class="notes">
+<div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>启动即断的元凶<span class="tag">L33</span></h3><p>try-with-resources（自动关闭语法）让方法一返回就关掉连接，刚订阅就断开，像刚下单外卖就把电话挂了。而且每次调用都新建连接、没有缓存，关掉的正是唯一那条，不存在「别人还持有」。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>最后收到时刻<span class="tag">L55</span></h3><p>用原子变量（AtomicLong，多线程同时写也不会乱的计数器）记下「最近一次收到上报的时刻」，组件创建时就初始化为当时，像前台登记最后一次快递到达的时间。这样「启动后一直没设备上报」和「订阅断了再没数据」两种情况都能被发现。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>断线只记日志<span class="tag">L63</span></h3><p>断线时这个回调只记日志、把断连次数加一，没有重连也没有重新订阅。就算开了 Paho（MQTT 客户端库）的自动重连，也只恢复连接不恢复订阅，像电话自动重拨却没重新下单原来那份外卖，重连后必须手动补订阅。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>沉默看门狗<span class="tag">L45</span></h3><p>这是「沉默即故障」的看门狗（watchdog，定时检查）：距上次收到上报超过阈值（默认 300 秒）就判 DOWN，像看门狗久不见人回家就叫，把静默失效变成显式信号。阈值设 0 会关闭检查恒返回 UP，复现实验时别设 0。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

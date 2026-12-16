@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>批注拆解 · DataChangeLogInterceptor（每条写 SQL 都被记下"谁改了什么"）</title>
+<style>
+  :root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;
+    --c1:#e11d48;--c2:#0891b2;--c3:#7c3aed;--c4:#059669;--c5:#d97706;--c6:#db2777;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px}
+  h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+  .wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+  .code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+  .code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px;font-family:var(--mono)}
+  .ln{display:flex;white-space:pre}.n{color:#475569;width:2.4em;text-align:right;margin-right:1em;flex:none}
+  .hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+  .notes{display:flex;flex-direction:column;gap:10px}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+  .note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}
+  .note p{color:var(--muted);font-size:13px}.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}
+  .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style>
+</head>
+<body>
+<h1>批注拆解 · DataChangeLogInterceptor（每条写 SQL 都被记下"谁改了什么"）</h1>
+<div class="sub">左：MysqlChangeContext + DataChangeLogInterceptor 关键行；右：逐条批注。出处 S-starter/S-datasource，机制见 09§六。</div>
+<div class="wrap">
+  <div class="code">
+    <h4>MysqlChangeContext.java（20 行）</h4>
+    <div class="ln"><span class="n">11</span><span class="hl" style="background:rgba(225,29,72,.25)">  private static ThreadLocal&lt;String&gt; dataOperator = new ThreadLocal&lt;&gt;();</span><span class="b" style="background:var(--c1)">1</span></div>
+    <h4>DataChangeLogInterceptor.java（374 行）</h4>
+    <div class="ln"><span class="n">56</span><span class="hl" style="background:rgba(8,145,178,.25)">    @Signature(type = Executor.class, method = "update", args = {…})</span><span class="b" style="background:var(--c2)">2</span></div>
+    <div class="ln"><span class="n">109</span>        if (!sqlCommandType.equals(SqlCommandType.SELECT)) {</div>
+    <div class="ln"><span class="n">132</span><span class="hl" style="background:rgba(124,58,237,.25)">        String operator = MysqlChangeContext.getOperator();</span><span class="b" style="background:var(--c3)">3</span></div>
+    <div class="ln"><span class="n">166</span><span class="hl" style="background:rgba(5,150,105,.25)">        String fullSql = getFullSql2(configuration, boundSql);</span><span class="b" style="background:var(--c4)">4</span></div>
+    <div class="ln"><span class="n">120</span><span class="hl" style="background:rgba(217,119,6,.25)">    executorService.execute(() -&gt; recordAndExecute(cmdbOperateLog));</span><span class="b" style="background:var(--c5)">5</span></div>
+    <div class="ln"><span class="n">268</span><span class="hl" style="background:rgba(219,39,119,.25)">            didiKafkaService.send(topic, data);</span><span class="b" style="background:var(--c6)">6</span></div>
+    <div class="ln"><span class="n">269</span>        } catch (Exception e) {</div>
+    <div class="ln"><span class="n">270</span>            insertMysql(operateLog);</div>
+  </div>
+  <div class="notes">
+    <div class="note" style="border-left-color:var(--c1)"><h3><span class="b" style="background:var(--c1)">1</span>线程私有的"谁"便签<span class="tag">L11</span></h3><p>ThreadLocal（线程私有存储）给每个线程一张专属便签，业务动手前先写上"这次是谁在改"。类里只有存和取、没提供清理方法，便签贴上去就没人撕了。</p></div>
+    <div class="note" style="border-left-color:var(--c2)"><h3><span class="b" style="background:var(--c2)">2</span>一个签名守住所有写操作<span class="tag">L56</span></h3><p>MyBatis 里增、改、删最终都走执行器 Executor 的 update 这一个门，守住它就拦住全部写操作；L109 再把查询排除——只记写、不记读。</p></div>
+    <div class="note" style="border-left-color:var(--c3)"><h3><span class="b" style="background:var(--c3)">3</span>取"谁"，取不到层层兜底<span class="tag">L132</span></h3><p>先从便签取操作人；没署名就层层问人——问请求头 caller、问请求地址，都问不到就记 unknown。审计不空着，但"谁"可能已经失真。</p></div>
+    <div class="note" style="border-left-color:var(--c4)"><h3><span class="b" style="background:var(--c4)">4</span>还原整条 SQL 当"改了什么"<span class="tag">L166</span></h3><p>问号占位符被还原成真实参数值，整条 SQL 抄进日志——像把整句话抄进笔录，而不是只对比改了哪个词。</p></div>
+    <div class="note" style="border-left-color:var(--c5)"><h3><span class="b" style="background:var(--c5)">5</span>回执交后台线程归档<span class="tag">L120</span></h3><p>先在业务线程把"谁、哪张表、整条 SQL"填成回执，再丢进线程池异步发送，记账不耽误业务。可若业务本身跑在池线程里，便签没跟过去，"谁"就只剩 unknown。</p></div>
+    <div class="note" style="border-left-color:var(--c6)"><h3><span class="b" style="background:var(--c6)">6</span>Kafka 主路、MySQL 兜底<span class="tag">L268</span></h3><p>回执先发消息队列 Kafka（topic 叫 <code>cmdb_operate_log</code>），发送失败才改走写同名 MySQL 表这条兜底路——不是两边同时写。</p></div>
+  </div>
+</div>
+<script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body>
+</html>

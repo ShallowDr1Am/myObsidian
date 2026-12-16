@@ -1,0 +1,199 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 工单提交侧 ①–⑧（防重靠查 DB 不是 Redis；多表写靠编程式事务）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:24px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:12px}
+.wrap{display:grid;grid-template-columns:minmax(430px,56%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:10px 12px;font-family:var(--mono);font-size:10px;line-height:1.2}
+.code h4{color:#94a3b8;font-size:11px;margin:4px 0 2px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;color:#fff;font-size:9px;font-weight:700;margin-left:6px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 工单提交侧 ①–⑧（防重靠查 DB 不是 Redis；多表写靠编程式事务）</h1><div class="sub">左：四个文件的连续完整方法体（真实行号，徽章行高亮，其余为上下文行）；右：逐条批注。机制见 07 L★。</div><div class="wrap"><div class="code">
+<h4>LoadBalanceNlbController.java · L48–56 · applyNlb 提交入口</h4>
+<div class="ln"><span class="n">48</span><span class="t">    @PostMapping("/apply")</span></div>
+<div class="ln"><span class="n">49</span><span class="t">    public HttpResult applyNlb(@RequestBody NlbDomainApplyDto applyDto, HttpServletRequest request) throws Exception {</span></div>
+<div class="ln"><span class="n">50</span><span class="t hl" style="background:#e11d4840">        String userName = UserNameUtil.getUserName(request);</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">51</span><span class="t">        log.info("entering LoadBalanceNlbController applyNlb dto:{},username:{}", applyDto.toString(), userName);</span></div>
+<div class="ln"><span class="n">52</span><span class="t">        applyDto.validate();</span></div>
+<div class="ln"><span class="n">53</span><span class="t">        String orderUrl = nLoadBalanceService.applyNlb(applyDto, userName);</span></div>
+<div class="ln"><span class="n">54</span><span class="t">        log.info("leaving LoadBalanceNlbController applyNlb");</span></div>
+<div class="ln"><span class="n">55</span><span class="t">        return HttpResult.ok(orderUrl, LoadBalanceConstant.EMPTY_PLACEHOLDER);</span></div>
+<div class="ln"><span class="n">56</span><span class="t">    }</span></div>
+<h4>NlbDomainApplyDto.java · L44–82 · validate 手写校验</h4>
+<div class="ln"><span class="n">44</span><span class="t">    public void validate() throws BusinessException {</span></div>
+<div class="ln"><span class="n">45</span><span class="t hl" style="background:#0891b240">        if (StringUtils.isBlank(netType)) {</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">46</span><span class="t">            throw new BusinessException("netType empty");</span></div>
+<div class="ln"><span class="n">47</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">48</span><span class="t">        if (StringUtils.isBlank(domain)) {</span></div>
+<div class="ln"><span class="n">49</span><span class="t">            throw new BusinessException("domain empty");</span></div>
+<div class="ln"><span class="n">50</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">51</span><span class="t">        if (StringUtils.isBlank(lbAlg)) {</span></div>
+<div class="ln"><span class="n">52</span><span class="t">            throw new BusinessException("lbAlg empty");</span></div>
+<div class="ln"><span class="n">53</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">54</span><span class="t">        if (CollectionUtils.isEmpty(portList)) {</span></div>
+<div class="ln"><span class="n">55</span><span class="t">            throw new BusinessException("port empty");</span></div>
+<div class="ln"><span class="n">56</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">57</span><span class="t">        if (StringUtils.isBlank(pdl)) {</span></div>
+<div class="ln"><span class="n">58</span><span class="t">            throw new BusinessException("pdl empty");</span></div>
+<div class="ln"><span class="n">59</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">60</span><span class="t">        if (CollectionUtils.isEmpty(rsGroup)) {</span></div>
+<div class="ln"><span class="n">61</span><span class="t">            throw new BusinessException("rsGroup empty");</span></div>
+<div class="ln"><span class="n">62</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">63</span><span class="t">        if (StringUtils.isBlank(accountCode)) {</span></div>
+<div class="ln"><span class="n">64</span><span class="t">            throw new BusinessException("accountCode empty");</span></div>
+<div class="ln"><span class="n">65</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">66</span><span class="t">        if (StringUtils.isBlank(comment)) {</span></div>
+<div class="ln"><span class="n">67</span><span class="t">            throw new BusinessException("comment empty");</span></div>
+<div class="ln"><span class="n">68</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">69</span><span class="t">        if (CollectionUtils.isEmpty(groups)) {</span></div>
+<div class="ln"><span class="n">70</span><span class="t">            throw new BusinessException("groups empty");</span></div>
+<div class="ln"><span class="n">71</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">72</span><span class="t">        for (NlbDomainLineGroupDto group : groups) {</span></div>
+<div class="ln"><span class="n">73</span><span class="t">            group.validate();</span></div>
+<div class="ln"><span class="n">74</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">75</span><span class="t">        for (NlbPortEntityDto groupDto : rsGroup) {</span></div>
+<div class="ln"><span class="n">76</span><span class="t">            groupDto.validate();</span></div>
+<div class="ln"><span class="n">77</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">78</span><span class="t">        for (NlbPortDto nlbPortDto : portList) {</span></div>
+<div class="ln"><span class="n">79</span><span class="t">            nlbPortDto.validate();</span></div>
+<div class="ln"><span class="n">80</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">81</span><span class="t">    }</span></div>
+<div class="ln"><span class="n">82</span><span class="t"></span></div>
+<h4>NLoadBalanceServiceImpl.java · L518–526 · execOrderMutex 防重检查</h4>
+<div class="ln"><span class="n">518</span><span class="t hl" style="background:#7c3aed40">    private void execOrderMutex(String domain) throws BusinessException {</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">519</span><span class="t">        WorkorderNlbDomainExample example = new WorkorderNlbDomainExample();</span></div>
+<div class="ln"><span class="n">520</span><span class="t">        example.createCriteria().andDomainEqualTo(domain).andStatusNotIn(NLB_FINISH_STATUS_LIST);</span></div>
+<div class="ln"><span class="n">521</span><span class="t hl" style="background:#05966940">        List&lt;WorkorderNlbDomain&gt; workorderNlbDomainList = nlbWorkorderService.findByExample(example);</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">522</span><span class="t">        if (CollectionUtils.isNotEmpty(workorderNlbDomainList)) {</span></div>
+<div class="ln"><span class="n">523</span><span class="t">            throw new BusinessException(String.format("域名[%s]存在正在执行的工单！", domain));</span></div>
+<div class="ln"><span class="n">524</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">525</span><span class="t">        //todo lvs层VIP执行校验</span></div>
+<div class="ln"><span class="n">526</span><span class="t">    }</span></div>
+<h4>NlbDomainApplyOrderService.java · L107–140 · startOrder（L140 为下一方法签名）</h4>
+<div class="ln"><span class="n">107</span><span class="t">    public String startOrder(NlbDomainApplyDto applyDto, LoadBalanceDomainVo domainVo, String username) throws BusinessException {</span></div>
+<div class="ln"><span class="n">108</span><span class="t">        log.info("start NlbDomainApplyOrderService order apply:{},cur:{}", applyDto, domainVo);</span></div>
+<div class="ln"><span class="n">109</span><span class="t">        String domain = applyDto.getDomain();</span></div>
+<div class="ln"><span class="n">110</span><span class="t">        StarNlbResource nlbInfo = loadBalanceTreeService.getNlbInfo(domain, applyDto.getNetType());</span></div>
+<div class="ln"><span class="n">111</span><span class="t">        if (nlbInfo != null) {</span></div>
+<div class="ln"><span class="n">112</span><span class="t">            throw new BusinessException(String.format("域名[%s]已存在NLB实例", domain));</span></div>
+<div class="ln"><span class="n">113</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">114</span><span class="t"></span></div>
+<div class="ln"><span class="n">115</span><span class="t">        applyDto.setApplyType(orderType());</span></div>
+<div class="ln"><span class="n">116</span><span class="t"></span></div>
+<div class="ln"><span class="n">117</span><span class="t">        applyDto.setLibraService(this.accountCodeCastToLibraService(applyDto.getAccountCode()));</span></div>
+<div class="ln"><span class="n">118</span><span class="t"></span></div>
+<div class="ln"><span class="n">119</span><span class="t">        this.setAdmins(applyDto, username);</span></div>
+<div class="ln"><span class="n">120</span><span class="t"></span></div>
+<div class="ln"><span class="n">121</span><span class="t">        formatPortName(applyDto);</span></div>
+<div class="ln"><span class="n">122</span><span class="t"></span></div>
+<div class="ln"><span class="n">123</span><span class="t">        this.validateDomainProperty(applyDto);</span></div>
+<div class="ln"><span class="n">124</span><span class="t"></span></div>
+<div class="ln"><span class="n">125</span><span class="t">        this.validateApplyLbProperty(applyDto, username);</span></div>
+<div class="ln"><span class="n">126</span><span class="t"></span></div>
+<div class="ln"><span class="n">127</span><span class="t">        TransactionStatus status = transactionManager.getTransaction();</span></div>
+<div class="ln"><span class="n">128</span><span class="t"></span></div>
+<div class="ln"><span class="n">129</span><span class="t">        try {</span></div>
+<div class="ln"><span class="n">130</span><span class="t hl" style="background:#d9770640">            String nlbOrderId = this.saveApplyNlbOrder(applyDto, username);</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n">131</span><span class="t">            transactionManager.commit(status);</span></div>
+<div class="ln"><span class="n">132</span><span class="t">            return nlbOrderId;</span></div>
+<div class="ln"><span class="n">133</span><span class="t">        } catch (Exception e) {</span></div>
+<div class="ln"><span class="n">134</span><span class="t hl" style="background:#db277740">            log.error("rollback saveApplyNlb");</span><span class="b" style="background:#db2777">6</span></div>
+<div class="ln"><span class="n">135</span><span class="t">            transactionManager.rollback(status);</span></div>
+<div class="ln"><span class="n">136</span><span class="t">            throw new BusinessException("保存工单失败");</span></div>
+<div class="ln"><span class="n">137</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">138</span><span class="t">    }</span></div>
+<div class="ln"><span class="n">139</span><span class="t"></span></div>
+<div class="ln"><span class="n">140</span><span class="t">    private void setAdmins(NlbDomainApplyDto applyDto, String username) throws BusinessException {</span></div>
+<h4>NlbDomainApplyOrderService.java · L330–400 · saveApplyNlbOrder 写三表（L398–400 为 orderType）</h4>
+<div class="ln"><span class="n">330</span><span class="t hl" style="background:#0ea5e940">    private String saveApplyNlbOrder(NlbDomainApplyDto applyDto, String username) throws Exception {</span><span class="b" style="background:#0ea5e9">7</span></div>
+<div class="ln"><span class="n">331</span><span class="t">        List&lt;NlbDomainLineGroupDto&gt; dnsGroups = applyDto.getGroups();</span></div>
+<div class="ln"><span class="n">332</span><span class="t">        //one domain more vip more vport</span></div>
+<div class="ln"><span class="n">333</span><span class="t">        //vip in the same vip create order</span></div>
+<div class="ln"><span class="n">334</span><span class="t">        //import vip is the other apply type ,not show in create vip order</span></div>
+<div class="ln"><span class="n">335</span><span class="t">        String dgwOrderId = "";</span></div>
+<div class="ln"><span class="n">336</span><span class="t">        String nlbOrderId = "";</span></div>
+<div class="ln"><span class="n">337</span><span class="t">        //发dgw工单</span></div>
+<div class="ln"><span class="n">338</span><span class="t">        Integer longConnect = applyDto.getLongConnect();</span></div>
+<div class="ln"><span class="n">339</span><span class="t">        String lbAlg = applyDto.getLbAlg();</span></div>
+<div class="ln"><span class="n">340</span><span class="t"></span></div>
+<div class="ln"><span class="n">341</span><span class="t">        try {</span></div>
+<div class="ln"><span class="n">342</span><span class="t">            //main process</span></div>
+<div class="ln"><span class="n">343</span><span class="t">            nlbOrderId = workflowService.startNlbOrder(username, true, true);</span></div>
+<div class="ln"><span class="n">344</span><span class="t">            //dgw process</span></div>
+<div class="ln"><span class="n">345</span><span class="t">            dgwOrderId = workflowService.startOrder(DgwApplyType.VIP.getValue(), username, true, applyDto.getPdl(), false);</span></div>
+<div class="ln"><span class="n">346</span><span class="t">        } catch (Exception e) {</span></div>
+<div class="ln"><span class="n">347</span><span class="t">            log.error("open order error", e);</span></div>
+<div class="ln"><span class="n">348</span><span class="t">            throw new BusinessException("开启工单失败");</span></div>
+<div class="ln"><span class="n">349</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">350</span><span class="t"></span></div>
+<div class="ln"><span class="n">351</span><span class="t">        try {</span></div>
+<div class="ln"><span class="n">352</span><span class="t">            for (NlbDomainLineGroupDto dnsGroup : dnsGroups) {</span></div>
+<div class="ln"><span class="n">353</span><span class="t">                Long nlbDomainId = idGenerator.nextId();</span></div>
+<div class="ln"><span class="n">354</span><span class="t">                //more dns line in one row to more vip row</span></div>
+<div class="ln"><span class="n">355</span><span class="t">                String dnsLines = buildJoinLines(dnsGroup.getDnsLines());</span></div>
+<div class="ln"><span class="n">356</span><span class="t">                WorkorderNlbDomain workorderNlbDomain = new WorkorderNlbDomain(nlbDomainId, applyDto.getNetType(), applyDto.getApplyType(),</span></div>
+<div class="ln"><span class="n">357</span><span class="t">                        applyDto.getDomain(), dnsLines, applyDto.getTtl(), nlbOrderId,</span></div>
+<div class="ln"><span class="n">358</span><span class="t">                        NlbOrderStatusEnum.NLB_DGW_OPERATING.getValue(), applyDto.getPdl(), applyDto.getAccountCode(),</span></div>
+<div class="ln"><span class="n">359</span><span class="t">                        applyDto.isDtm() ? DTM_DELEGATE_YES : DTM_DELEGATE_NOT, username, applyDto.getComment());</span></div>
+<div class="ln"><span class="n">360</span><span class="t">                workorderNlbDomain.setRemark(applyDto.getAdmins());</span></div>
+<div class="ln"><span class="n">361</span><span class="t">                nlbWorkorderService.addOne(workorderNlbDomain);</span></div>
+<div class="ln"><span class="n">362</span><span class="t"></span></div>
+<div class="ln"><span class="n">363</span><span class="t">                for (NlbDomainVInfoDto vInfoDto : dnsGroup.getVInfo()) {</span></div>
+<div class="ln"><span class="n">364</span><span class="t">                    boolean importVip = StringUtils.isNotBlank(vInfoDto.getVip());</span></div>
+<div class="ln"><span class="n">365</span><span class="t">                    // import no dgw orderId</span></div>
+<div class="ln"><span class="n">366</span><span class="t">                    // every row must nlbId</span></div>
+<div class="ln"><span class="n">367</span><span class="t">                    WorkorderLvsVip workorderLvsVip = new WorkorderLvsVip(dnsGroup.getRegion(), importVip ? "" : dgwOrderId, importVip ? DgwApplyType.NLB_DGW_ENTRY_MODIFY_IMPORT.getValue() : DgwApplyType.VIP.getValue(), vInfoDto.getRoomName(), vInfoDto.getCluster(), vInfoDto.getClusterName(), vInfoDto.getIsp(),</span></div>
+<div class="ln"><span class="n">368</span><span class="t">                            vInfoDto.getVip(), applyDto.getLibraService(), applyDto.getPdl(), importVip ? DGW_EXEC_STATUS_SUC : DGW_EXEC_STATUS_NOT_STARTED, vInfoDto.getCloudVendor(),</span></div>
+<div class="ln"><span class="n">369</span><span class="t">                            applyDto.getComment(), applyDto.getDomain(), nlbDomainId, JSONObject.toJSONString(vInfoDto.getTags()), username);</span></div>
+<div class="ln"><span class="n">370</span><span class="t">                    workorderLvsVip.setResourceName(applyDto.getResourceName());</span></div>
+<div class="ln"><span class="n">371</span><span class="t">                    workorderLvsVip.setStarTreeId(applyDto.getPdlId());</span></div>
+<div class="ln"><span class="n">372</span><span class="t">                    workorderLvsVip.setRemark(importVip ? "存量导入" : "");</span></div>
+<div class="ln"><span class="n">373</span><span class="t">                    lvsVipMapper.insertSelective(workorderLvsVip);</span></div>
+<div class="ln"><span class="n">374</span><span class="t">                    Long lvsVipId = workorderLvsVip.getId();</span></div>
+<div class="ln"><span class="n">375</span><span class="t"></span></div>
+<div class="ln"><span class="n">376</span><span class="t">                    for (NlbPortEntityDto rsGroupDto : applyDto.getRsGroup()) {</span></div>
+<div class="ln"><span class="n">377</span><span class="t">                        String usnTags = rsGroupDto.getDsiTags();</span></div>
+<div class="ln"><span class="n">378</span><span class="t">                        String dsiName = buildFormatDsiName(rsGroupDto.getDsiName(), rsGroupDto.getDsiPort());</span></div>
+<div class="ln"><span class="n">379</span><span class="t">                        WorkorderLvsVport lvsVport = new WorkorderLvsVport(lvsVipId, rsGroupDto.getPort(), longConnect != null ? longConnect : DEFAULT_LONG_CONNECT_TIME, rsGroupDto.getProtocol(), lbAlg, DGW_EXEC_STATUS_NOT_INVOLVED, LVS_RS_CHANGE_IS_NOT_ROLLBACK, EMPTY_PLACEHOLDER);</span></div>
+<div class="ln"><span class="n">380</span><span class="t">                        lvsVport.buildDsiConfig(DgwRsTypeEnum.getTypeByName(rsGroupDto.getDsiType()), StringUtils.isNotBlank(dsiName) ? dsiName : "", formatDsiTags(usnTags));</span></div>
+<div class="ln"><span class="n">381</span><span class="t">                        lvsVport.setRs(JSONObject.toJSONString(rsGroupDto.getRs()));</span></div>
+<div class="ln"><span class="n">382</span><span class="t">                        //set port name</span></div>
+<div class="ln"><span class="n">383</span><span class="t">                        lvsVport.setRemark(rsGroupDto.getName());</span></div>
+<div class="ln"><span class="n">384</span><span class="t">                        lvsVportMapper.insertSelective(lvsVport);</span></div>
+<div class="ln"><span class="n">385</span><span class="t">                    }</span></div>
+<div class="ln"><span class="n">386</span><span class="t">                }</span></div>
+<div class="ln"><span class="n">387</span><span class="t"></span></div>
+<div class="ln"><span class="n">388</span><span class="t">            }</span></div>
+<div class="ln"><span class="n">389</span><span class="t">        } catch (Exception e) {</span></div>
+<div class="ln"><span class="n">390</span><span class="t">            log.error("saveApplyNlb fail ", e);</span></div>
+<div class="ln"><span class="n">391</span><span class="t">            workflowService.cancelOrder(nlbOrderId, username);</span></div>
+<div class="ln"><span class="n">392</span><span class="t">            workflowService.cancelOrder(dgwOrderId, username);</span></div>
+<div class="ln"><span class="n">393</span><span class="t">            throw new BusinessException("保存工单失败");</span></div>
+<div class="ln"><span class="n">394</span><span class="t">        }</span></div>
+<div class="ln"><span class="n">395</span><span class="t">        return nlbOrderId;</span></div>
+<div class="ln"><span class="n">396</span><span class="t">    }</span></div>
+<div class="ln"><span class="n">397</span><span class="t"></span></div>
+<div class="ln"><span class="n">398</span><span class="t">    @Override</span></div>
+<div class="ln"><span class="n">399</span><span class="t">    public Integer orderType() {</span></div>
+<div class="ln"><span class="n">400</span><span class="t">        return NlbApplyTypeEnum.DOMAIN.getValue();</span></div>
+</div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>操作人从请求头取<span class="tag">L50</span></h3><p>操作人名字不是调用方自己填的，而是从请求头（随请求附带的身份标签）里读出来，就像前台照着访客胸牌抄姓名。后续落库和审计都用这个名字。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>手写 if 校验<span class="tag">L45</span></h3><p><code>validate()</code> 用 if 逐个字段检查，像保安拿清单逐项人工核对，漏写一项就放行一项。它不是注解自动校验，新增字段要记得补对应的 if。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>防重是查 DB 不是 Redis<span class="tag">L518</span></h3><p>防重方法名叫 <code>execOrderMutex</code>（互斥，即同一时刻只许一个），内部却是查数据库而非 Redis 锁，像门上贴着「已上锁」其实只是虚掩。名字会让人误以为有真锁。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>查未完工单挡重复<span class="tag">L521</span></h3><p>查同一域名是否还有没完工的工单，有就抛错挡下这次提交，像图书馆查到你有逾期未还的书就不借新书。但「先查后挡」不是原子操作（两个请求可能同时通过检查），并发下仍可能漏进重复单。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>一次写 3 张工单表<span class="tag">L130</span></h3><p>这一行连写 domain/vip/vport 三表并置 operating；外层 startOrder L126 开编程式事务、L131 提交、失败 L135 回滚，三表一起成功才算数。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>回滚 catch 丢栈<span class="tag">L134</span></h3><p>catch（捕获异常）里只打一句固定话「rollback saveApplyNlb」，没带异常对象，像报火警却不说起火地点。堆栈（错误现场全记录）丢了，排障只剩一句话。</p></div><div class="note" style="border-left-color:#0ea5e9"><h3><span class="b" style="background:#0ea5e9">7</span>private 加 this 自调用事务失效<span class="tag">L330</span></h3><p>saveApplyNlbOrder 虽 private 且 this 自调用，但外层 startOrder 用<b>编程式事务</b>包裹（L126 getTransaction、L131 commit、L135 rollback），不靠 @Transactional 代理，故多表写仍原子；private 在此不是问题。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

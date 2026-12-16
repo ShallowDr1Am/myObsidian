@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>动态数据源路由 批注拆解</title>
+<style>
+  :root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;
+    --c1:#e11d48;--c2:#0891b2;--c3:#7c3aed;--c4:#059669;--c5:#d97706;--c6:#db2777;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px}
+  h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+  .wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+  .code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+  .code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px;font-family:var(--mono)}
+  .ln{display:flex;white-space:pre}.n{color:#475569;width:2.4em;text-align:right;margin-right:1em;flex:none}
+  .hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+  .notes{display:flex;flex-direction:column;gap:10px}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+  .note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}
+  .note p{color:var(--muted);font-size:13px}.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}
+  .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style>
+</head>
+<body>
+<h1>批注拆解 · 动态数据源路由（拿连接那一刻才决定走哪个库）</h1>
+<div class="sub">左：DynamicDataSource + DataBaseContextHolder 关键行；右：逐条批注。出处 S-starter/S-datasource，机制见 09。</div>
+<div class="wrap">
+  <div class="code">
+    <h4>DynamicDataSource.java</h4>
+    <div class="ln"><span class="n">8</span><span class="hl" style="background:rgba(225,29,72,.25)">public class DynamicDataSource extends AbstractRoutingDataSource {</span><span class="b" style="background:var(--c1)">1</span></div>
+    <div class="ln"><span class="n">11</span><span>  protected Object determineCurrentLookupKey() {</span></div>
+    <div class="ln"><span class="n">12</span>    return DataBaseContextHolder.getDatabaseType();</div>
+    <h4>DataBaseContextHolder.java</h4>
+    <div class="ln"><span class="n">12</span><span class="hl" style="background:rgba(124,58,237,.25)">  ThreadLocal&lt;Deque&lt;String&gt;&gt; contextHolder = new ThreadLocal&lt;&gt;();</span><span class="b" style="background:var(--c3)">3</span></div>
+    <div class="ln"><span class="n">17</span><span class="hl" style="background:rgba(5,150,105,.25)">      return dataBaseTypeQue.getFirst();</span><span class="b" style="background:var(--c4)">4</span></div>
+    <div class="ln"><span class="n">28</span><span class="hl" style="background:rgba(217,119,6,.25)">    dataBaseTypeQue.addFirst(type);</span><span class="b" style="background:var(--c5)">5</span></div>
+    <div class="ln"><span class="n">33</span><span class="hl" style="background:rgba(219,39,119,.25)">    dataBaseTypeQue.removeFirst();</span><span class="b" style="background:var(--c6)">6</span></div>
+    <div class="ln"><span class="n">35</span>      contextHolder.remove();</div>
+  </div>
+  <div class="notes">
+    <div class="note" style="border-left-color:var(--c1)"><h3><span class="b" style="background:var(--c1)">1</span>继承 Spring 路由基类<span class="tag">L8</span></h3><p><code>AbstractRoutingDataSource</code> 在<b>拿连接时</b>回调下面的方法决定用哪个库——路由落点不在注解那一刻。</p></div>
+    <div class="note" style="border-left-color:var(--c2)"><h3><span class="b" style="background:var(--c2)">2</span>路由钥匙=当前线程的库<span class="tag">L11</span></h3><p><code>determineCurrentLookupKey</code> 返回线程上下文里的库标识，去路由表找真实连接池。</p></div>
+    <div class="note" style="border-left-color:var(--c3)"><h3><span class="b" style="background:var(--c3)">3</span>每线程一个栈<span class="tag">L12</span></h3><p><code>ThreadLocal&lt;Deque&gt;</code>：线程安全；用<b>栈</b>而非单值，嵌套切库才能回到外层。</p></div>
+    <div class="note" style="border-left-color:var(--c4)"><h3><span class="b" style="background:var(--c4)">4</span>读栈顶=最内层库<span class="tag">L17</span></h3><p><code>getFirst</code> 取当前最内层数据源；无注解时栈空返回 null，静默走默认库。</p></div>
+    <div class="note" style="border-left-color:var(--c5)"><h3><span class="b" style="background:var(--c5)">5</span>切面 @Before 压栈<span class="tag">L28</span></h3><p><code>addFirst</code>：进入带注解方法时把目标库压栈。</p></div>
+    <div class="note" style="border-left-color:var(--c6)"><h3><span class="b" style="background:var(--c6)">6</span>@After 弹栈+清空<span class="tag">L33</span></h3><p><code>removeFirst</code> 弹栈回到外层；栈空 <code>remove</code> 清 ThreadLocal，防线程池复用串库/泄漏。</p></div>
+  </div>
+</div>
+<script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body>
+</html>

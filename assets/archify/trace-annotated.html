@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#f1f5f9;font-family:-apple-system,"PingFang SC",sans-serif;color:#0f172a}
+.page{padding:28px 34px}
+h1{font-size:26px;margin:0 0 6px}
+.sub{color:#64748b;font-size:14px;margin-bottom:14px}
+.chips{display:flex;gap:12px;margin-bottom:16px}
+.chip{flex:1;border-radius:10px;padding:10px 14px;font-size:14px}
+.chip.ca{background:#e0f2fe;border:1px solid #7dd3fc}
+.chip.cb{background:#fee2e2;border:1px solid #fca5a5}
+.wrap{display:grid;grid-template-columns:minmax(560px,52%) 1fr;gap:26px;align-items:start}
+.code{background:#0f172a;border-radius:12px;padding:16px 18px;color:#e2e8f0;font:12.5px/1.75 ui-monospace,Menlo,monospace}
+.code h4{color:#7dd3fc;font-size:12px;margin:14px 0 6px}
+.code h4:first-child{margin-top:0}
+.ln{display:flex;white-space:pre-wrap;word-break:break-all;gap:8px}
+.ln .n{color:#475569;min-width:26px;text-align:right;flex:none}
+.hl{border-radius:4px;padding:0 4px}
+.b{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;color:#fff;font-size:11px;flex:none;margin-left:6px}
+.flow{display:flex;flex-direction:column}
+.step{background:#fff;border-radius:10px;border-left:5px solid;padding:12px 16px;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+.sh{display:flex;align-items:center;gap:8px;font-size:16px}
+.sub2{color:#64748b;font-size:12.5px;font-family:ui-monospace,Menlo,monospace}
+.step p{margin:8px 0 6px;font-size:13.5px;line-height:1.65;color:#334155}
+.tag{display:inline-block;background:#f1f5f9;border:1px solid #cbd5e1;border-radius:6px;padding:2px 8px;font-size:11.5px;color:#475569;font-family:ui-monospace,Menlo,monospace}
+.arrow{width:2px;height:20px;background:#94a3b8;margin:2px auto;position:relative}
+.arrow:after{content:"";position:absolute;bottom:-1px;left:-4px;border:5px solid transparent;border-top-color:#94a3b8}
+.foot{margin-top:16px;background:#fff;border-radius:10px;padding:12px 16px;font-size:13.5px;color:#334155;border:1px solid #e2e8f0}
+</style></head><body><div class="page">
+<h1>Java 引用溯源 · 代码 + 流程对照（melos 真实调用链）</h1>
+<div class="sub">左：调用方→清单→绑定点→接口→实现 真实行；右：四步溯源流程。机制见 04 §十一 / 07 L2。</div>
+<div class="chips"><div class="chip ca"><b>编译期 import＝显式</b>：调用方只 import 接口 MelosAutomationClient，和 JS export/import 同层。</div><div class="chip cb"><b>运行期 Bean 接线＝隐蔽</b>：接口绑到 Default 实现、依赖喂谁，由容器在 @Bean 处决定，不在 import 里。</div></div>
+<div class="wrap"><div class="code"><h4>FaultMelosDeliveryDispatcher.java（真实业务调用方 · S-common-ops）</h4><div class="ln"><span class="n">24</span><span class="hl" style="background:#db277740">@RequiredArgsConstructor</span><span class="b" style="background:#db2777">6</span></div><div class="ln"><span class="n">32</span><span class="hl" style="background:#db277740">private final MelosAutomationClient automationClient;</span><span class="b" style="background:#db2777">6</span></div><div class="ln"><span class="n">71</span><span class="hl" style="background:#0ea5e940">MelosAutomationResponse response = automationClient.synchronize(endpoint, request);</span><span class="b" style="background:#0ea5e9">7</span></div><h4>META-INF/spring.factories（登记清单）</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#e11d4840">org.springframework.boot.autoconfigure.EnableAutoConfiguration=\</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">2</span><span>com.didi.melos.autoconfigure.MelosAutomationAutoConfiguration</span></div><h4>MelosAutomationAutoConfiguration.java（绑定点）</h4><div class="ln"><span class="n">13</span><span>@Bean</span></div><div class="ln"><span class="n">14</span><span>@ConditionalOnMissingBean(MelosAutomationClient.class)</span></div><div class="ln"><span class="n">15</span><span class="hl" style="background:#0891b240">public MelosAutomationClient melosAutomationClient(ObjectMapper objectMapper) {</span><span class="b" style="background:#0891b2">3</span></div><div class="ln"><span class="n">16</span><span class="hl" style="background:#05966940">return new DefaultMelosAutomationClient(objectMapper);</span><span class="b" style="background:#059669">2</span></div><h4>MelosAutomationClient.java（接口=契约）</h4><div class="ln"><span class="n">7</span><span class="hl" style="background:#7c3aed40">public interface MelosAutomationClient {</span><span class="b" style="background:#7c3aed">4</span></div><h4>DefaultMelosAutomationClient.java（实现）</h4><div class="ln"><span class="n">35</span><span>private final ObjectMapper objectMapper;</span></div><div class="ln"><span class="n">37</span><span class="hl" style="background:#d9770640">public DefaultMelosAutomationClient(ObjectMapper objectMapper) {</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">38</span><span>this.objectMapper = objectMapper;</span></div></div><div class="flow"><div class="step" style="border-left-color:#e11d48"><div class="sh"><span class="b" style="background:#e11d48">1</span><b>找绑定点</b><span class="sub2">@Bean 返回点 / 构造器</span></div><p>接口→实现的唯一绑定处：return new Default…（② L16）与实现构造器（⑤ L37）。调用方只 import 接口，看不到实现。</p><span class="tag">对应 ② L16 / ⑤ L37</span></div><div class="arrow"></div><div class="step" style="border-left-color:#059669"><div class="sh"><span class="b" style="background:#059669">2</span><b>看登记清单</b><span class="sub2">spring.factories / imports</span></div><p>哪些自动配置类被容器加载写在清单里（① L1）；Boot3 换 AutoConfiguration.imports，机制同。</p><span class="tag">对应 ① L1</span></div><div class="arrow"></div><div class="step" style="border-left-color:#0891b2"><div class="sh"><span class="b" style="background:#0891b2">3</span><b>IDE 追调用</b><span class="sub2">Find Usages / Call Hierarchy</span></div><p>真实调用方＝S-common-ops 的 FaultMelosDeliveryDispatcher：⑥ L32 注入接口、⑦ L71 调 synchronize。同类型多 Bean 用 @Qualifier 区分。</p><span class="tag">对应 ⑥ L32 / ⑦ L71</span></div><div class="arrow"></div><div class="step" style="border-left-color:#7c3aed"><div class="sh"><span class="b" style="background:#7c3aed">4</span><b>运行期确认</b><span class="sub2">actuator /beans 或断点</span></div><p>看容器实际注入哪个实现、依赖喂哪个 Bean（③ L15 喂 ObjectMapper）。静态读码猜不到时兜底。</p><span class="tag">对应 ③ L15 / ⑤ L37</span></div></div></div>
+<div class="foot">📌 真实调用方＝S-ServicesCmdb/S-common-ops 的 FaultMelosDeliveryDispatcher（@RequiredArgsConstructor 构造器注入接口，⑥ L32 / ⑦ L71）。它全程不 import 实现类——实现由 melos starter 的 @Bean（② L16）绑定。⭐ 溯源钥匙＝找 @Bean 返回点/构造器这一处绑定，而非满仓 grep import。</div>
+</div></body></html>

@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · LogMvcTraceFilter（HTTP 入口：traceId 继承或生成、用完即清）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · LogMvcTraceFilter（HTTP 入口：traceId 继承或生成、用完即清）</h1><div class="sub">左：S-log-starter HTTP 拦截器关键行；右：逐条批注。机制见 08§一/§五。</div><div class="wrap"><div class="code"><h4>LogMvcTraceFilter.java</h4><div class="ln"><span class="n">23</span><span class="hl" style="background:#e11d4840">@Order(4)</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">31</span><span class="hl" style="background:#0891b240">  String traceId = req.getHeader(TRACE_ID_HEADER);</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">34</span><span class="hl" style="background:#7c3aed40">  if (isBlank(traceId) &amp;&amp; isEmpty(MDC.get(TRACE_ID))) {</span><span class="b" style="background:#7c3aed">3</span></div><div class="ln"><span class="n">42</span><span class="hl" style="background:#05966940">      MDC.put(SPAN_ID, cspanId);</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">60</span><span class="hl" style="background:#d9770640">  resp.setHeader(TRACE_ID_HEADER, MDC.get(TRACE_ID));</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">69</span><span class="hl" style="background:#db277740">  MDC.clear();</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>拦截器顺序<span class="tag">L23</span></h3><p><code>@Order(4)</code> 数字小的先跑；traceId 必须在业务日志打印之前就位。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>读上游 header<span class="tag">L31</span></h3><p>从请求头拿上游传下来的 traceId / cspanid（链路编号）。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>无则生成、有则继承<span class="tag">L34</span></h3><p>header 和 MDC 都空才生成新 traceId，否则继承上游——保证一条链路一个号。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>spanid 记上游 cspanid<span class="tag">L42</span></h3><p>把上游的 cspanid 记成本跳 spanid，串出父子调用树。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>回写响应头<span class="tag">L60</span></h3><p>postHandle 把 traceId 写回响应头，调用方/前端拿到同一个号。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>用完即清<span class="tag">L69</span></h3><p>afterCompletion <code>MDC.clear()</code> 清线程上下文，防线程池复用串号。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

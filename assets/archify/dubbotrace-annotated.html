@@ -1,0 +1,44 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · LogDubboTraceFilter（Dubbo 的编号关卡：寄出贴单、收到记账、用完清空）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · LogDubboTraceFilter（Dubbo 的编号关卡：寄出贴单、收到记账、用完清空）</h1><div class="sub">左：S-dubbo-starter Dubbo 透传过滤器关键行；右：逐条批注。机制见 08§三 入口 2。</div><div class="wrap"><div class="code"><h4>LogDubboTraceFilter.java</h4>
+<div class="ln"><span class="n">19</span><span class="hl" style="background:#e11d4840">@Activate(group = {PROVIDER, CONSUMER})</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">29</span><span class="hl" style="background:#0891b240">  rpcContext.setAttachment(TRACE_ID, MDC.get(TRACE_ID));</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">35</span><span class="hl" style="background:#7c3aed40">  rpcContext.setAttachment(CSPAN_ID, cspanId);</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">40</span><span class="hl" style="background:#05966940">  MDC.put(SPAN_ID, rpcContext.getAttachment(CSPAN_ID));</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">49</span><span class="hl" style="background:#d9770640">  Result result = invoker.invoke(invocation);</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n">54</span><span class="hl" style="background:#db277740">  MDC.clear();</span><span class="b" style="background:#db2777">6</span></div>
+</div><div class="notes">
+<div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>一个关卡守两道门<span class="tag">L19</span></h3><p>📌 <code>@Activate</code> 是 Dubbo 的自动织入开关，框架会把关卡（Filter，调用链上统一包的一层逻辑）挂上去，不用手动注册。PROVIDER 与 CONSUMER 两组都写，代表调用方、被调方两侧都会执行它。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>消费方：把编号贴到包裹上<span class="tag">L29</span></h3><p>调下游前，从自己的 MDC（线程私有的日志小账本）取出 traceId（全链路追踪号），贴到 attachment 上。attachment 是随 RPC（跨服务调用）请求携带的便签，不占方法签名，对面能看见。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>再贴一张下一跳的编号<span class="tag">L35</span></h3><p>cspanid 是专门给下游那一跳准备的编号，账本里没有就在 L32-33 用 UUID（通用唯一标识）现生成一个再贴。⚠️ 别和 traceId 弄混：traceId 全程不变，cspanid 每跳都换。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>提供方：我的 spanid 是上游给的号<span class="tag">L40</span></h3><p>L38 先把便签里的 traceId 记进自家账本；这一行把上游传来的 cspanid 记成本跳的 spanid（当前模块编号）。⚠️ 最易绕晕的点：我打印的 spanid，就等于上游传给我的 cspanid，父子调用靠这个接起来。</p></div>
+<div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>检查完放行<span class="tag">L49</span></h3><p><code>invoker.invoke</code> 放行真正的业务调用，搬编号的动作都在它之前，清理在它之后。关卡不改动包裹内容，只负责贴便签、记账本。</p></div>
+<div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>用完清空账本<span class="tag">L54</span></h3><p>✅ 提供方办完事用 <code>MDC.clear()</code> 清空账本：线程要回池子复用，不清就会让下一个请求顶着上一个的编号。消费方只摘掉 cspanid（L57），它自己的 traceId 还要接着用。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

@@ -1,0 +1,49 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 启停脚本优雅关闭（只保证进程死，不保证请求排空）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 启停脚本优雅关闭（只保证进程死，不保证请求排空）</h1><div class="sub">左：conf/bin/prod 的 shutdown.sh / startup.sh 关键行（本地 svc.sh 同款思路）；右：逐条批注。机制见 17§一。</div><div class="wrap"><div class="code"><h4>shutdown.sh · conf/bin/prod（停止）</h4>
+<div class="ln"><span class="n">15</span><span class="hl" style="background:#e11d4840">  kill ${PID}</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">16</span><span>  # 循环检查是否停止, 直至120s超时</span></div>
+<div class="ln"><span class="n">18</span><span class="hl" style="background:#0891b240">  for ((i = 0; i &lt; 200; i++)); do</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">20</span><span>    PID=$(ps -ef | grep &quot;${APPLICATION}.jar&quot;</span></div>
+<div class="ln"><span class="n"></span><span>        | grep -v grep | awk '{ print $2 }')</span></div>
+<div class="ln"><span class="n">21</span><span class="hl" style="background:#05966940">    if [ &quot;x_${PID}&quot; == &quot;x_&quot; ]; then</span><span class="b" style="background:#059669">3</span></div>
+<div class="ln"><span class="n">23</span><span>      break</span></div>
+<div class="ln"><span class="n">25</span><span class="hl" style="background:#7c3aed40">    if [ $i -gt 120 ]; then</span></div>
+<div class="ln"><span class="n">27</span><span class="hl" style="background:#7c3aed40">      kill -9 ${PID}</span><span class="b" style="background:#7c3aed">4</span></div>
+<div class="ln"><span class="n">29</span><span class="hl" style="background:#0891b240">    sleep 2</span></div>
+<h4>startup.sh · conf/bin/prod（启动）</h4>
+<div class="ln"><span class="n">60</span><span>JAVA_OPT=&quot;${JAVA_OPT} -jar ${JAR_PATH}&quot;</span></div>
+<div class="ln"><span class="n">107</span><span class="hl" style="background:#d9770640">  nohup $JAVA ${JAVA_OPT} &gt;&gt;${BASE_DIR}/logs/start.out 2&gt;&amp;1 &amp;</span><span class="b" style="background:#d97706">5</span></div>
+</div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>先通知：kill 发普通信号<span class="tag">L15</span></h3><p><code>kill ${PID}</code> 默认发 SIGTERM（终止信号），像敲后厨的门通知打烊，进程有机会自己收拾完再退。不是立刻断电，立刻断电是后面的 <code>kill -9</code>。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>轮询等待：2 秒一次、最多 200 次<span class="tag">L18·L29</span></h3><p>循环每 <code>sleep 2</code>（2 秒）重查一次进程号，查不到就提前收工（<code>break</code>），像守在厨房外等厨师做完手头菜关灯。上限 200 轮，每轮 2 秒。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">3</span>⚠️ 退出判据：只看进程号<span class="tag">L20–21</span></h3><p>每轮重查进程号，查不到就算停——只确认「人走了」，不确认「手头菜做完」。⚠️ 脚本只保证进程死、不保证请求排空：本仓框架级优雅关闭（<code>server.shutdown=graceful</code>）实测 0 处，规范是先摘流量（不再接新请求）再优雅退出。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">4</span>超时强杀：kill -9<span class="tag">L25–27</span></h3><p>轮询超过 120 次（约 240 秒）仍不退，就发 <code>kill -9</code>（强杀信号，进程来不及收拾直接死），像直接拉闸。⚠️ 注释写「120s 超时」，代码按次数算，实际约 240 秒。</p></div>
+<div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>启动：nohup 后台挂起 java<span class="tag">L107</span></h3><p><code>nohup</code> 让进程忽略挂断信号（关掉终端也不死），末尾 <code>&amp;</code> 把它丢到后台，像让厨师留守后厨独自开工。<code>${JAVA_OPT}</code> 里已含 <code>-jar</code> 和内存、GC（垃圾回收）参数（见 06§一），输出全写进 start.out。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

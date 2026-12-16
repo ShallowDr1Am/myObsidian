@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AclApplication 批注拆解</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --panel:#ffffff; --ink:#1e2430; --muted:#6b7280; --line:#e5e7eb;
+    --c1:#e11d48; --c2:#0891b2; --c3:#d97706; --c4:#7c3aed; --c5:#059669;
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px}
+  h1{font-size:20px;margin-bottom:4px}
+  .sub{color:var(--muted);margin-bottom:18px}
+  .wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+  .code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:16px 14px;font-family:var(--mono);font-size:12.5px;line-height:1.75;overflow:auto}
+  .code .ln{display:flex;white-space:pre}
+  .code .n{color:#475569;width:2.4em;text-align:right;margin-right:1em;flex:none;user-select:none}
+  .code .hl{border-radius:4px}
+  .b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none;font-family:var(--mono)}
+  .notes{display:flex;flex-direction:column;gap:12px}
+  .note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:12px 14px}
+  .note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:4px}
+  .note p{color:var(--muted);font-size:13px}
+  .note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}
+  .tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style>
+</head>
+<body>
+<h1>批注拆解 · AclApplication（20 行入口 = 整个服务的开关面板）</h1>
+<div class="sub">左：真实源码（高亮行=批注点）；右：逐条批注。出处 S-ServicesNet/S-acl-service，机制见 05/07。</div>
+<div class="wrap">
+  <div class="code">
+    <div class="ln"><span class="n">14</span><span class="hl" style="background:rgba(225,29,72,.25)">@SpringBootApplication(exclude = {DataSourceAutoConfiguration.class})</span><span class="b" style="background:var(--c1)">1</span></div>
+    <div class="ln"><span class="n">15</span><span class="hl" style="background:rgba(8,145,178,.25)">@EnableDiscoveryClient</span><span class="b" style="background:var(--c2)">2</span></div>
+    <div class="ln"><span class="n">16</span><span class="hl" style="background:rgba(217,119,6,.25)">@EnableDubbo(scanBasePackages = "com.didi.service")</span><span class="b" style="background:var(--c3)">3</span></div>
+    <div class="ln"><span class="n">17</span>public class AclApplication {</div>
+    <div class="ln"><span class="n">18</span><span class="hl" style="background:rgba(124,58,237,.25)">    public static void main(String[] args) {</span><span class="b" style="background:var(--c4)">4</span></div>
+    <div class="ln"><span class="n">19</span><span class="hl" style="background:rgba(5,150,105,.25)">        SpringApplication.run(AclApplication.class, args);</span><span class="b" style="background:var(--c5)">5</span></div>
+    <div class="ln"><span class="n">20</span>    }</div>
+    <div class="ln"><span class="n">21</span>}</div>
+  </div>
+  <div class="notes">
+    <div class="note" style="border-left-color:var(--c1)"><h3><span class="b" style="background:var(--c1)">1</span>三合一 + 关掉官方数据源<span class="tag">L14</span></h3>
+      <p><code>@SpringBootApplication</code> = 配置+自动装配+组件扫描。exclude 掉官方 <code>DataSourceAutoConfiguration</code>，因为数据源由自研 starter 接管；不关会因拿不到 url 启动报错。</p></div>
+    <div class="note" style="border-left-color:var(--c2)"><h3><span class="b" style="background:var(--c2)">2</span>注册发现开关<span class="tag">L15</span></h3>
+      <p><code>@EnableDiscoveryClient</code>：把自己注册进 Nacos，供别的服务发现。不写则只消费不注册。</p></div>
+    <div class="note" style="border-left-color:var(--c3)"><h3><span class="b" style="background:var(--c3)">3</span>RPC 暴露开关<span class="tag">L16</span></h3>
+      <p><code>@EnableDubbo</code> 扫 <code>com.didi.service</code> 下的 <code>@DubboService</code>，把实现暴露成远程接口。</p></div>
+    <div class="note" style="border-left-color:var(--c4)"><h3><span class="b" style="background:var(--c4)">4</span>程序入口<span class="tag">L18</span></h3>
+      <p><code>main</code> 是 JVM 的起点，由 MANIFEST 的 <code>Start-Class</code> 指到它。库模块没有这种入口。</p></div>
+    <div class="note" style="border-left-color:var(--c5)"><h3><span class="b" style="background:var(--c5)">5</span>两阶段启动<span class="tag">L19</span></h3>
+      <p><code>SpringApplication.run</code>：先建 bootstrap 父容器拉 Nacos 配置，再建主容器装配 Bean，收尾做 Dubbo 暴露+注册（见 05）。</p></div>
+  </div>
+</div>
+<script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body>
+</html>

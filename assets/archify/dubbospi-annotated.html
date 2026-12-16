@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · Dubbo SPI（4.2）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:13px;line-height:1.55}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><h1>批注拆解 · Dubbo SPI（名字=类名 / 对比 Java SPI）</h1><div class="sub">左：真实行；右：逐条批注。机制见 07 L4.2。</div><div class="wrap"><div class="code"><h4>META-INF/dubbo/com.alibaba.dubbo.rpc.Filter</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#e11d4840">dubboExceptionFilter=com.didi.exception.DubboExceptionFilter</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">2</span><span class="hl" style="background:#0891b240">traceIdFilter=com.didi.log.LogDubboTraceFilter</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">3</span><span>dubboMetricsFilter=com.didi.metrics.DubboMetricsFilter</span></div><h4>META-INF/dubbo/com.alibaba.dubbo.registry.RegistryFactory</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#7c3aed40">nacos=com.didi.NacosRegistryFactory</span><span class="b" style="background:#7c3aed">3</span></div><h4>Java 原生 SPI 格式示意（非本仓文件）META-INF/services/&lt;接口全名&gt;</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#05966940">com.didi.log.LogDubboTraceFilter</span><span class="b" style="background:#059669">4</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>名字=类名 是什么机制<span class="tag">L1</span></h3><p>Dubbo <code>ExtensionLoader</code> 读 kv 清单、缓存 name→class；<code>getExtension("名字")</code> 只实例化点名那个（懒加载+按名单例缓存）。name 就是配置和 @Activate 引用的键，不是类名本身。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>强①按名按需 vs 全加载<span class="tag">L2</span></h3><p>Java <code>ServiceLoader</code> 把接口全部实现一次实例化；Dubbo 只加载点名的，未用的不 new。省启动开销、避免无关实现被拉起。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>RegistryFactory 也走 SPI<span class="tag">L1</span></h3><p>nacos＝名字 指向自研工厂；注册中心实现同样靠 SPI 插拔（该自研后弃用，见 4.4）。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>强④@Activate 条件自动收集<span class="tag">L1</span></h3><p>按 group(provider/consumer)/key 条件自动把适用扩展收进链（如 Filter 链），不用手工列名单；真实例见 dubbofilter 图 L19。</p></div><div class="note" style="border-left-color:#d97706"><h3>强②AOP＝Wrapper 环绕<span class="tag">示意</span></h3><p>Dubbo SPI 认「构造器收接口类型」的 Wrapper 类，自动包一层环绕（Filter 链/protocol wrapper 同源）；Java SPI 无 wrapping。</p></div><div class="note" style="border-left-color:#db2777"><h3>强③IOC＝setter 注入<span class="tag">示意</span></h3><p>扩展类的 setter 会被注入其它扩展（依赖别的扩展不用自己 new）；Java SPI 只 new、无注入。合计四强＝按名+AOP+IOC+@Activate。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

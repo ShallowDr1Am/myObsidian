@@ -1,0 +1,614 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>acl 启动全流程</title>
+<style>
+:root{--stage:#0f172a;--page:#0b1120;--tile:#1e293b;--tile2:#273449;--elev:#16213a;--ink:#f6f7fb;--mut:#94a3b8;--dim:#64748b;--line:#334155;--cy:#0891b2;--cy2:#38bdf8;--teal:#5DB8A6;--amber:#E8A55A;--green:#5DB872;--red:#C64545;--rose:#e11d48;--violet:#7c3aed;--gold:#d97706;--pink:#db2777;--mono:ui-monospace,Menlo,Consolas,monospace;--sans:-apple-system,"PingFang SC",sans-serif}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:var(--page);color:var(--ink);font-family:var(--sans);overflow:hidden}
+#bar{position:fixed;top:0;left:0;right:0;height:52px;display:flex;align-items:center;gap:10px;padding:0 14px;background:var(--elev);border-bottom:1px solid var(--line);z-index:10;font-size:12px}
+#bar button{background:var(--tile);border:1px solid var(--line);color:var(--mut);border-radius:7px;height:30px;min-width:30px;padding:0 8px;cursor:pointer;font:600 12px var(--mono)}
+#bar button:hover{color:var(--ink);border-color:var(--dim)}
+#bar button.on{background:var(--cy);border-color:var(--cy);color:#fff}
+#pp{font-size:14px}
+#track{position:relative;flex:1;height:26px;cursor:pointer;display:flex;align-items:center}
+#track .rail{position:absolute;left:0;right:0;top:11px;height:4px;background:var(--tile2);border-radius:2px}
+#fill{position:absolute;left:0;top:11px;height:4px;background:var(--cy2);border-radius:2px;width:0}
+#handle{position:absolute;top:6px;width:14px;height:14px;border-radius:50%;background:var(--cy2);box-shadow:0 0 8px rgba(56,189,248,.7);transform:translateX(-7px)}
+.tick{position:absolute;top:8px;width:2px;height:10px;background:var(--dim);opacity:.65;transform:translateX(-1px)}
+#time{font:12px var(--mono);color:var(--mut);min-width:104px;text-align:center}
+#jumps,#speeds{display:flex;gap:4px}
+#viewport{position:fixed;top:52px;left:0;right:0;bottom:0;display:flex;align-items:center;justify-content:center}
+#stage{position:relative;width:1280px;height:720px;flex:none;background:var(--stage);background-image:radial-gradient(rgba(148,163,184,.10) 1px,transparent 1.3px);background-size:26px 26px;border:1px solid var(--line);border-radius:16px;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.scene{position:absolute;inset:0;visibility:hidden}
+.mono{font-family:var(--mono)}
+.card{position:absolute;background:var(--tile);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);background:var(--elev);font:12px var(--mono);color:var(--mut);white-space:nowrap}
+.kick{position:absolute;left:40px;top:32px;display:flex;gap:12px;align-items:center}
+.knum{width:34px;height:34px;border-radius:50%;background:var(--cy);color:#fff;font:700 16px var(--mono);display:flex;align-items:center;justify-content:center;box-shadow:0 0 14px rgba(8,145,178,.5)}
+.ken{font:600 15px var(--mono);letter-spacing:.14em;color:var(--cy2)}
+.kzh{font-size:12px;color:var(--mut);margin-top:2px}
+.log{position:absolute;right:40px;top:40px}
+.cap{position:absolute;left:0;right:0;top:636px;height:84px;display:flex;align-items:center;justify-content:center;gap:14px;border-top:1px solid var(--line);background:linear-gradient(180deg,rgba(8,145,178,.04),rgba(8,145,178,.10))}
+.cap .tag{font:11px var(--mono);color:var(--dim);letter-spacing:.1em}
+.cap .txt{font-size:18px;color:var(--ink)}
+.cap code{font:14px var(--mono);color:var(--cy2);background:var(--elev);padding:2px 6px;border-radius:5px}
+svg.ov{position:absolute;left:0;top:0;pointer-events:none}
+.pkt text{font-family:var(--mono)}
+.stamp{position:absolute;display:flex;align-items:center;justify-content:center;border:2px solid var(--amber);color:var(--amber);border-radius:9px;font-weight:700;background:rgba(232,165,90,.08);letter-spacing:.05em}
+.slot{position:absolute;border:1.5px dashed var(--dim);border-radius:8px;display:flex;align-items:center;justify-content:center;font:12px var(--mono);color:var(--dim)}
+.term{position:absolute;background:#0d1526;border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.45)}
+.tbar{height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;border-bottom:1px solid var(--line)}
+.tdot{width:10px;height:10px;border-radius:50%}
+.ttl{font:12px var(--mono);color:var(--mut);margin-left:6px}
+.cmd{position:absolute;font-family:var(--mono);color:#d7e3f4;white-space:pre}
+.caret{color:var(--cy2)}
+.prompt{color:var(--green)}
+</style>
+</head>
+<body>
+<div id="bar">
+  <button id="pp" title="播放/暂停 (空格)">⏸</button>
+  <div id="track"><div class="rail"></div><div id="fill"></div><div id="handle"></div></div>
+  <span id="time">0.0 / 52.0s</span>
+  <div id="jumps"></div>
+  <div id="speeds"></div>
+</div>
+<div id="viewport"><div id="stage">
+
+<!-- S1 标题 -->
+<section class="scene" id="s1">
+  <div class="kick"><div class="knum">1</div><div><div class="ken">BOOT SEQUENCE</div><div class="kzh">acl 启动全流程</div></div></div>
+  <div class="log chip">start.out</div>
+  <div style="position:absolute;left:0;right:0;top:104px;text-align:center;font-size:54px;font-weight:800;letter-spacing:.02em">
+    <span id="s1t1" class="mono" style="color:var(--cy2);display:inline-block">acl</span>
+    <span id="s1t2" style="display:inline-block;margin-left:18px">启动</span>
+    <span id="s1t3" style="display:inline-block;margin-left:18px">全流程</span>
+  </div>
+  <div id="s1sub" class="mono" style="position:absolute;left:0;right:0;top:192px;text-align:center;font-size:20px;color:var(--mut)">从 java -jar 到接口可用</div>
+  <div id="s1bar" style="position:absolute;left:490px;top:224px;width:300px;height:3px;background:var(--cy2);border-radius:2px;transform-origin:center"></div>
+  <svg class="ov" width="260" height="220" viewBox="0 0 260 220" style="left:510px;top:230px">
+    <g fill="none" stroke="#94a3b8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path class="draw" id="s1g"  d="M10 200 H250"/>
+      <path class="draw" id="s1b"  d="M40 200 V80 H220 V200" stroke="#38bdf8"/>
+      <path class="draw" id="s1a"  d="M32 80 L52 46 H208 L228 80" stroke="#E8A55A"/>
+      <path class="draw" id="s1a2" d="M32 80 Q52 96 72 80 Q92 96 112 80 Q132 96 152 80 Q172 96 192 80 Q212 96 228 80" stroke="#E8A55A"/>
+      <path class="draw" id="s1s"  d="M85 104 H175 V132 H85 Z" stroke="#5DB8A6"/>
+      <path class="draw" id="s1d"  d="M110 200 V152 H150 V200"/>
+      <path class="draw" id="s1w"  d="M55 152 H95 V182 H55 Z M165 152 H205 V182 H165 Z"/>
+    </g>
+    <text id="s1sign" x="130" y="124" text-anchor="middle" font-family="ui-monospace,Menlo,monospace" font-size="18" font-weight="700" fill="#5DB8A6">ACL</text>
+    <text id="s1spike" x="196" y="60" font-size="24" fill="#E8A55A">✱</text>
+  </svg>
+  <div class="cap"><span class="tag">S1</span><span class="txt" id="s1cap">像开一家餐厅</span></div>
+</section>
+
+<!-- S2 拉配置 -->
+<section class="scene" id="s2">
+  <div class="kick"><div class="knum">2</div><div><div class="ken">CONFIG FIRST</div><div class="kzh">bootstrap 拉配置</div></div></div>
+  <div class="log chip">start.out L15–38</div>
+  <div class="card" id="s2app" style="left:70px;top:260px;width:180px;height:120px;padding:16px">
+    <div style="font-weight:700;font-size:16px">acl 应用</div>
+    <div class="mono" style="font-size:12px;color:var(--cy2);margin-top:8px">java -jar</div>
+    <div style="font-size:12px;color:var(--dim);margin-top:8px">准备开业</div>
+  </div>
+  <div class="card" id="s2nacos" style="left:380px;top:230px;width:230px;height:170px;padding:18px">
+    <div style="font-weight:700;font-size:17px">Nacos 配置中心</div>
+    <div class="chip" style="margin-top:12px;color:var(--cy2);border-color:var(--cy)">127.0.0.1:8848</div>
+    <div style="font-size:12px;color:var(--dim);margin-top:12px">菜单与供应商总部</div>
+  </div>
+  <div class="card" id="s2env" style="left:760px;top:170px;width:440px;height:320px">
+    <div style="display:flex;align-items:center;gap:10px;padding:16px 20px 0">
+      <span class="mono" style="font-size:16px;font-weight:700;color:var(--teal)">Environment</span>
+      <span class="chip">菜单和供应商清单</span>
+    </div>
+    <div id="s2row1" style="position:absolute;left:20px;top:80px;width:400px;height:48px;background:var(--tile2);border:1px solid var(--line);border-radius:8px">
+      <span id="s2lab1" class="mono" style="position:absolute;left:12px;top:15px;font-size:13px;color:var(--dim)">dataId 1</span>
+      <div style="position:absolute;left:100px;top:19px;width:210px;height:10px;background:var(--elev);border-radius:5px;overflow:hidden"><div id="s2fill1" style="width:100%;height:100%;background:var(--cy2);transform-origin:left;transform:scaleX(0)"></div></div>
+      <span class="chip" id="s2tag1" style="position:absolute;right:10px;top:10px">yaml</span>
+    </div>
+    <div id="s2row2" style="position:absolute;left:20px;top:145px;width:400px;height:48px;background:var(--tile2);border:1px solid var(--line);border-radius:8px">
+      <span id="s2lab2" class="mono" style="position:absolute;left:12px;top:15px;font-size:13px;color:var(--dim)">dataId 2</span>
+      <div style="position:absolute;left:100px;top:19px;width:210px;height:10px;background:var(--elev);border-radius:5px;overflow:hidden"><div id="s2fill2" style="width:100%;height:100%;background:var(--cy2);transform-origin:left;transform:scaleX(0)"></div></div>
+      <span class="chip" id="s2tag2" style="position:absolute;right:10px;top:10px">yaml</span>
+    </div>
+    <div id="s2row3" style="position:absolute;left:20px;top:210px;width:400px;height:48px;background:var(--tile2);border:1px solid var(--line);border-radius:8px">
+      <span id="s2lab3" class="mono" style="position:absolute;left:12px;top:15px;font-size:13px;color:var(--dim)">dataId 3</span>
+      <div style="position:absolute;left:100px;top:19px;width:210px;height:10px;background:var(--elev);border-radius:5px;overflow:hidden"><div id="s2fill3" style="width:100%;height:100%;background:var(--cy2);transform-origin:left;transform:scaleX(0)"></div></div>
+      <span class="chip" id="s2tag3" style="position:absolute;right:10px;top:10px">yaml</span>
+    </div>
+  </div>
+  <svg class="ov" width="1280" height="720" viewBox="0 0 1280 720">
+    <g fill="none" stroke-width="2">
+      <path class="draw" id="s2l1" d="M250 320 H380" stroke="#64748b"/>
+      <path class="draw" id="s2p1" d="M610 290 C680 290 700 274 778 274" stroke="#0891b2"/>
+      <path class="draw" id="s2p2" d="M610 315 C680 315 700 339 778 339" stroke="#0891b2"/>
+      <path class="draw" id="s2p3" d="M610 340 C680 340 700 404 778 404" stroke="#0891b2"/>
+    </g>
+    <g class="pkt" id="s2k1" opacity="0"><rect x="-44" y="-13" width="88" height="26" rx="7" fill="#0891b2"/><text y="4" text-anchor="middle" font-size="11" fill="#eafcff">dataId 1</text></g>
+    <g class="pkt" id="s2k2" opacity="0"><rect x="-44" y="-13" width="88" height="26" rx="7" fill="#0891b2"/><text y="4" text-anchor="middle" font-size="11" fill="#eafcff">dataId 2</text></g>
+    <g class="pkt" id="s2k3" opacity="0"><rect x="-44" y="-13" width="88" height="26" rx="7" fill="#0891b2"/><text y="4" text-anchor="middle" font-size="11" fill="#eafcff">dataId 3</text></g>
+  </svg>
+  <div class="stamp" id="s2stamp" style="left:330px;top:468px;width:220px;height:44px;font-size:16px">在 Tomcat 之前</div>
+  <div id="s2order" style="position:absolute;left:70px;top:530px;width:330px;height:40px;display:flex;align-items:center;gap:8px">
+    <span class="chip" style="border-color:var(--cy);color:var(--cy2);background:rgba(8,145,178,.15)">bootstrap 拉配置</span>
+    <span class="mono" style="color:var(--dim)">→</span>
+    <span class="chip" style="opacity:.55">Tomcat</span>
+  </div>
+  <div class="cap"><span class="tag">S2</span><span class="txt" id="s2cap">先拿菜单和供应商清单：配置进 Environment</span></div>
+</section>
+
+<!-- S3 Bean / Tomcat -->
+<section class="scene" id="s3">
+  <div class="kick"><div class="knum">3</div><div><div class="ken">BEANS &amp; TOMCAT</div><div class="kzh">值到位才开火</div></div></div>
+  <div class="log chip">L84 · L345</div>
+  <div class="card" id="s3dock" style="left:60px;top:120px;width:210px;height:150px">
+    <div class="mono" style="padding:12px 16px 0;font-size:13px;font-weight:700;color:var(--teal)">Environment</div>
+    <div class="chip" id="s3dc1" style="position:absolute;left:16px;top:44px;width:176px;justify-content:center;color:var(--cy2)">值 1</div>
+    <div class="chip" id="s3dc2" style="position:absolute;left:16px;top:78px;width:176px;justify-content:center;color:var(--cy2)">值 2</div>
+    <div class="chip" id="s3dc3" style="position:absolute;left:16px;top:112px;width:176px;justify-content:center;color:var(--cy2)">值 3</div>
+  </div>
+  <div id="s3head" style="position:absolute;left:330px;top:192px;font-size:20px;font-weight:700">厨房 · Bean 组装</div>
+  <div class="chip" id="s3fire" style="position:absolute;left:540px;top:192px;border-color:var(--green);color:var(--green);background:rgba(93,184,114,.12);font-weight:700">🔥 开火</div>
+  <div class="card" id="s3b1" style="left:330px;top:250px;width:160px;height:170px">
+    <div style="position:absolute;left:12px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--rose);color:#fff;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center">B1</div>
+    <div style="position:absolute;left:0;right:0;top:44px;text-align:center;font-size:34px">🔥</div>
+    <div style="position:absolute;left:0;right:0;top:90px;text-align:center;font-size:13px;color:var(--mut)">灶台 Bean</div>
+    <div class="slot" id="s3slot1" style="left:20px;top:118px;width:120px;height:34px">等待配置</div>
+  </div>
+  <div class="card" id="s3b2" style="left:510px;top:250px;width:160px;height:170px">
+    <div style="position:absolute;left:12px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--violet);color:#fff;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center">B2</div>
+    <div style="position:absolute;left:0;right:0;top:44px;text-align:center;font-size:34px">🍳</div>
+    <div style="position:absolute;left:0;right:0;top:90px;text-align:center;font-size:13px;color:var(--mut)">锅具 Bean</div>
+    <div class="slot" id="s3slot2" style="left:20px;top:118px;width:120px;height:34px">等待配置</div>
+  </div>
+  <div class="card" id="s3b3" style="left:690px;top:250px;width:160px;height:170px">
+    <div style="position:absolute;left:12px;top:12px;width:26px;height:26px;border-radius:50%;background:var(--gold);color:#fff;font:700 11px var(--mono);display:flex;align-items:center;justify-content:center">B3</div>
+    <div style="position:absolute;left:0;right:0;top:44px;text-align:center;font-size:34px">🧑‍🍳</div>
+    <div style="position:absolute;left:0;right:0;top:90px;text-align:center;font-size:13px;color:var(--mut)">厨师 Bean</div>
+    <div class="slot" id="s3slot3" style="left:20px;top:118px;width:120px;height:34px">等待配置</div>
+  </div>
+  <div class="chip" id="s3f1" style="position:absolute;left:0;top:0;width:70px;justify-content:center;background:var(--cy);border-color:var(--cy);color:#fff">值 1</div>
+  <div class="chip" id="s3f2" style="position:absolute;left:0;top:0;width:70px;justify-content:center;background:var(--cy);border-color:var(--cy);color:#fff">值 2</div>
+  <div class="chip" id="s3f3" style="position:absolute;left:0;top:0;width:70px;justify-content:center;background:var(--cy);border-color:var(--cy);color:#fff">值 3</div>
+  <div class="card" id="s3tom" style="left:920px;top:150px;width:300px;height:380px">
+    <div class="mono" style="padding:14px 20px 0;font-size:13px;font-weight:700;color:var(--mut)">Tomcat · start.out</div>
+    <div id="s3r1" style="position:absolute;left:20px;top:70px;width:260px;display:flex;align-items:center;gap:8px">
+      <span class="mono" style="font-size:12px;color:var(--dim)">84</span>
+      <span class="mono" style="font-size:12px;color:var(--ink)">Tomcat initialized</span>
+      <span class="chip" style="margin-left:auto;font-size:10px;padding:2px 7px">L84</span>
+    </div>
+    <div id="s3dots" style="position:absolute;left:20px;top:120px;width:260px">
+      <div class="mono" style="font-size:11px;color:var(--dim)">starting…</div>
+      <div style="margin-top:6px;height:5px;background:var(--elev);border-radius:3px;overflow:hidden"><div id="s3dotbar" style="height:100%;width:100%;background:var(--cy);transform-origin:left;transform:scaleX(0)"></div></div>
+    </div>
+    <div id="s3r2" style="position:absolute;left:20px;top:180px;width:260px;display:flex;align-items:center;gap:8px">
+      <span class="mono" style="font-size:12px;color:var(--dim)">345</span>
+      <span class="mono" style="font-size:12px;color:var(--green)">Tomcat started</span>
+      <span class="chip" style="margin-left:auto;font-size:10px;padding:2px 7px">L345</span>
+    </div>
+    <div id="s3port" style="position:absolute;left:20px;top:250px;display:flex;align-items:center;gap:10px">
+      <span id="s3lamp" style="width:12px;height:12px;border-radius:50%;background:var(--amber)"></span>
+      <span class="mono" style="font-size:24px;font-weight:700">8074</span>
+      <span class="chip" style="border-color:var(--green);color:var(--green)">接口就绪</span>
+    </div>
+    <div id="s3ring" style="position:absolute;left:14px;top:244px;width:24px;height:24px;border-radius:50%;border:2px solid var(--green);opacity:0"></div>
+  </div>
+  <div class="cap"><span class="tag">S3</span><span class="txt" id="s3cap">值到位才开火：Bean 创建依赖配置值</span></div>
+</section>
+
+<!-- S4 Dubbo -->
+<section class="scene" id="s4">
+  <div class="kick"><div class="knum">4</div><div><div class="ken">DUBBO REFERENCE</div><div class="kzh">引用登记</div></div></div>
+  <div class="log chip">L79–82</div>
+  <div id="s4head" style="position:absolute;left:60px;top:170px">
+    <div style="font-size:20px;font-weight:700">Dubbo 引用登记</div>
+    <div class="chip" id="s4hchip" style="margin-top:10px">外卖电话 · 登记不拨</div>
+  </div>
+  <div class="card" id="s4ghost" style="left:1010px;top:90px;width:210px;height:70px;border-style:dashed;background:transparent;box-shadow:none;padding:12px 16px">
+    <div style="font-size:14px;color:var(--mut)">远端服务</div>
+    <div class="mono" style="font-size:11px;color:var(--dim);margin-top:4px">remote providers</div>
+  </div>
+  <div class="slot" id="s4sl1" style="left:300px;top:180px;width:320px;height:150px;border-radius:12px"></div>
+  <div class="slot" id="s4sl2" style="left:660px;top:180px;width:320px;height:150px;border-radius:12px"></div>
+  <div class="slot" id="s4sl3" style="left:300px;top:360px;width:320px;height:150px;border-radius:12px"></div>
+  <div class="slot" id="s4sl4" style="left:660px;top:360px;width:320px;height:150px;border-radius:12px"></div>
+  <div class="card" id="s4c1" style="left:300px;top:180px;width:320px;height:150px;padding:16px">
+    <div class="mono" style="font-size:16px;font-weight:700">dgwService</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+      <span class="chip" style="border-color:var(--amber);color:var(--amber)">check=false</span>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 5 C4 3 6 3 7 4 L9 7 C10 8 9 9 8 10 C9 12 12 15 14 16 C15 15 16 14 17 15 L20 17 C21 18 21 20 19 20 C10 20 4 14 4 5 Z"/></svg>
+    </div>
+    <div class="chip" id="s4pg" style="position:absolute;left:16px;bottom:14px;border-color:var(--green);color:var(--green);background:rgba(93,184,114,.12)">本地在跑</div>
+    <div class="stamp" id="s4st1" style="right:12px;top:12px;width:74px;height:28px;font-size:12px;border-width:1.5px">已登记</div>
+  </div>
+  <div class="card" id="s4c2" style="left:660px;top:180px;width:320px;height:150px;padding:16px">
+    <div class="mono" style="font-size:16px;font-weight:700">treeRoleDubboService</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+      <span class="chip" style="border-color:var(--amber);color:var(--amber)">check=false</span>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 5 C4 3 6 3 7 4 L9 7 C10 8 9 9 8 10 C9 12 12 15 14 16 C15 15 16 14 17 15 L20 17 C21 18 21 20 19 20 C10 20 4 14 4 5 Z"/></svg>
+    </div>
+    <div class="chip" id="s4p2" style="position:absolute;left:16px;bottom:14px">没跑也不挡</div>
+    <div class="stamp" id="s4st2" style="right:12px;top:12px;width:74px;height:28px;font-size:12px;border-width:1.5px">已登记</div>
+  </div>
+  <div class="card" id="s4c3" style="left:300px;top:360px;width:320px;height:150px;padding:16px">
+    <div class="mono" style="font-size:16px;font-weight:700">treeNodeDubboService</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+      <span class="chip" style="border-color:var(--amber);color:var(--amber)">check=false</span>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 5 C4 3 6 3 7 4 L9 7 C10 8 9 9 8 10 C9 12 12 15 14 16 C15 15 16 14 17 15 L20 17 C21 18 21 20 19 20 C10 20 4 14 4 5 Z"/></svg>
+    </div>
+    <div class="chip" id="s4p3" style="position:absolute;left:16px;bottom:14px">没跑也不挡</div>
+    <div class="stamp" id="s4st3" style="right:12px;top:12px;width:74px;height:28px;font-size:12px;border-width:1.5px">已登记</div>
+  </div>
+  <div class="card" id="s4c4" style="left:660px;top:360px;width:320px;height:150px;padding:16px">
+    <div class="mono" style="font-size:16px;font-weight:700">userRoleService</div>
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+      <span class="chip" style="border-color:var(--amber);color:var(--amber)">check=false</span>
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#94a3b8" stroke-width="1.6"><path d="M4 5 C4 3 6 3 7 4 L9 7 C10 8 9 9 8 10 C9 12 12 15 14 16 C15 15 16 14 17 15 L20 17 C21 18 21 20 19 20 C10 20 4 14 4 5 Z"/></svg>
+    </div>
+    <div class="chip" id="s4p4" style="position:absolute;left:16px;bottom:14px">没跑也不挡</div>
+    <div class="stamp" id="s4st4" style="right:12px;top:12px;width:74px;height:28px;font-size:12px;border-width:1.5px">已登记</div>
+  </div>
+  <svg class="ov" width="1280" height="720" viewBox="0 0 1280 720">
+    <defs><clipPath id="s4cp"><rect id="s4cr" x="430" y="66" width="0" height="120"/></clipPath></defs>
+    <g clip-path="url(#s4cp)"><path id="s4path" d="M460 180 C460 110 540 110 660 110 H960 C1050 110 1115 104 1115 90" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="6 6"/></g>
+  </svg>
+  <div id="s4lab" class="mono" style="position:absolute;left:600px;top:78px;font-size:13px;color:var(--mut)">调用时才连（79–82 行）</div>
+  <div class="cap"><span class="tag">S4</span><span class="txt" id="s4cap">登记外卖电话但不立刻拨：<code>check=false</code>，调用时才连（79–82 行）</span></div>
+</section>
+
+<!-- S5 读接口 -->
+<section class="scene" id="s5">
+  <div class="kick"><div class="knum">5</div><div><div class="ken">READ API</div><div class="kzh">读接口不查身份</div></div></div>
+  <div class="log chip">GET /risk/rule/select</div>
+  <div class="term" id="s5term" style="left:80px;top:150px;width:600px;height:380px">
+    <div class="tbar"><span class="tdot" style="background:var(--red)"></span><span class="tdot" style="background:var(--amber)"></span><span class="tdot" style="background:var(--green)"></span><span class="ttl">acl · 8074</span><span style="margin-left:auto;width:9px;height:9px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green)"></span></div>
+    <div class="chip" id="s5get" style="position:absolute;left:20px;top:56px;border-color:var(--green);color:var(--green)">GET</div>
+    <div class="cmd" style="left:20px;top:98px;font-size:14px"><span class="prompt">$ </span><span id="s5c1"></span><span class="caret" id="s5car1">▍</span></div>
+    <div class="chip" id="s5uchip" style="position:absolute;left:20px;top:148px;border-color:var(--cy);color:var(--cy2)">+ username 头</div>
+    <div class="cmd" style="left:20px;top:192px;font-size:13px"><span class="prompt">$ </span><span id="s5c2"></span><span class="caret" id="s5car2">▍</span></div>
+    <div class="mono" id="s5hint" style="position:absolute;left:20px;top:244px;font-size:12px;color:var(--dim)">→ 两次请求都返回 200 OK</div>
+  </div>
+  <div class="card" id="s5ca" style="left:720px;top:170px;width:250px;height:210px;padding:14px 16px">
+    <div style="font-size:14px;font-weight:700">不带 username</div>
+    <div class="chip" style="margin-top:8px;border-color:var(--green);color:var(--green)">200 OK</div>
+    <div class="mono" style="margin-top:10px;font-size:12px;color:var(--mut);line-height:1.7">
+      <div id="s5j1">{ "code": 0,</div><div id="s5j2">&nbsp;&nbsp;"data": [ … ],</div><div id="s5j3">&nbsp;&nbsp;"msg": "ok"</div><div id="s5j4">}</div>
+    </div>
+  </div>
+  <div class="card" id="s5cb" style="left:990px;top:170px;width:250px;height:210px;padding:14px 16px">
+    <div style="font-size:14px;font-weight:700">带 username 头</div>
+    <div class="chip" style="margin-top:8px;border-color:var(--green);color:var(--green)">200 OK</div>
+    <div class="mono" style="margin-top:10px;font-size:12px;color:var(--mut);line-height:1.7">
+      <div id="s5j5">{ "code": 0,</div><div id="s5j6">&nbsp;&nbsp;"data": [ … ],</div><div id="s5j7">&nbsp;&nbsp;"msg": "ok"</div><div id="s5j8">}</div>
+    </div>
+  </div>
+  <div class="stamp" id="s5stamp" style="left:845px;top:408px;width:270px;height:46px;font-size:17px;border-color:var(--teal);color:var(--teal);background:rgba(93,184,166,.08)">同样返回 · 200 OK</div>
+  <div id="s5note" style="position:absolute;left:720px;top:482px;width:520px;text-align:center;font-size:15px;color:var(--mut)">带不带 username 都返回</div>
+  <div class="cap"><span class="tag">S5</span><span class="txt" id="s5cap">读接口不查身份</span></div>
+</section>
+
+<!-- S6 写门禁 -->
+<section class="scene" id="s6">
+  <div class="kick"><div class="knum">6</div><div><div class="ken">WRITE GATE</div><div class="kzh">写接口的门禁</div></div></div>
+  <div class="log chip">POST /risk/rule/create</div>
+  <div class="term" id="s6term" style="left:60px;top:140px;width:440px;height:420px">
+    <div class="tbar"><span class="tdot" style="background:var(--red)"></span><span class="tdot" style="background:var(--amber)"></span><span class="tdot" style="background:var(--green)"></span><span class="ttl">acl · 写接口</span></div>
+    <div class="chip" id="s6r1" style="position:absolute;left:16px;top:52px;border-color:var(--rose);color:var(--rose)">ROUND 1</div>
+    <div class="cmd" style="left:16px;top:90px;font-size:12px"><span class="prompt">$ </span><span id="s6c1"></span></div>
+    <div class="chip" id="s6noh" style="position:absolute;left:16px;top:118px;border-color:var(--red);color:var(--red)">无 username 头</div>
+    <div class="mono" id="s6resp1" style="position:absolute;left:16px;top:154px;font-size:12px;color:var(--red)">← 400 缺少 username 头</div>
+    <div class="chip" id="s6r2" style="position:absolute;left:16px;top:196px;border-color:var(--cy);color:var(--cy2)">ROUND 2</div>
+    <div class="cmd" style="left:16px;top:234px;font-size:12px"><span class="prompt">$ </span><span id="s6c2"></span></div>
+    <div id="s6chips2" style="position:absolute;left:16px;top:266px;display:flex;gap:8px">
+      <span class="chip" style="border-color:var(--green);color:var(--green)">username ✓</span>
+      <span class="chip" style="border-color:var(--amber);color:var(--amber)">body 空</span>
+    </div>
+    <div class="mono" id="s6resp2" style="position:absolute;left:16px;top:306px;font-size:12px;color:var(--amber)">← 400 规则名称为空</div>
+  </div>
+  <div id="s6lane" style="position:absolute;left:520px;top:320px;width:680px;border-top:2px dashed var(--line)"></div>
+  <div id="s6gate" style="position:absolute;inset:0">
+    <div id="s6glab" style="position:absolute;left:700px;top:186px;font-size:14px;font-weight:700;color:var(--mut)">门禁 · 只看头</div>
+    <div style="position:absolute;left:800px;top:230px;width:12px;height:240px;background:var(--dim);border-radius:4px"></div>
+    <div id="s6arm" style="position:absolute;left:806px;top:313px;width:150px;height:8px;background:var(--red);border-radius:4px;transform-origin:left center;box-shadow:0 0 10px rgba(198,69,69,.5)"></div>
+  </div>
+  <div class="chip" id="s6pk1" style="position:absolute;left:0;top:0;width:130px;height:28px;justify-content:center;font-size:11px;background:var(--tile2);border-color:var(--red);color:var(--ink)">POST · 无 username</div>
+  <div class="card" id="s6red" style="left:900px;top:128px;width:330px;height:100px;padding:12px 14px;border-color:var(--red)">
+    <div class="mono" style="font-size:12.5px;color:var(--red);word-break:break-all">[username, CMP-Header-Auth-Username]</div>
+    <div style="font-size:14px;font-weight:700;color:var(--red);margin-top:8px">必填一项</div>
+  </div>
+  <div class="chip" id="s6pk2" style="position:absolute;left:0;top:0;width:200px;height:28px;justify-content:center;font-size:11px;background:var(--tile2);border-color:var(--green);color:var(--ink)">POST · username ✓ · body 空</div>
+  <div id="s6biz" style="position:absolute;left:950px;top:360px;width:280px;height:210px;border:1.5px dashed var(--dim);border-radius:12px">
+    <div style="position:absolute;left:14px;top:-11px;background:var(--stage);padding:0 8px;font-size:12px;color:var(--mut)">业务校验区</div>
+  </div>
+  <div class="card" id="s6amber" style="left:966px;top:402px;width:248px;height:64px;padding:10px 14px;border-color:var(--amber)">
+    <div style="font-size:15px;font-weight:700;color:var(--amber)">规则名称为空</div>
+    <div style="font-size:11px;color:var(--dim);margin-top:4px">参数校验失败 · 400</div>
+  </div>
+  <div id="s6ul" style="position:absolute;left:966px;top:472px;width:248px;height:3px;background:var(--amber);transform-origin:left;border-radius:2px"></div>
+  <svg class="ov" width="1280" height="720" viewBox="0 0 1280 720">
+    <g id="s6db" fill="none" stroke="#64748b" stroke-width="1.8" stroke-dasharray="5 4">
+      <ellipse cx="1040" cy="502" rx="34" ry="10"/>
+      <path d="M1006 502 V540 C1006 546 1021 550 1040 550 C1059 550 1074 546 1074 540 V502"/>
+    </g>
+  </svg>
+  <div class="stamp" id="s6nostore" style="left:1096px;top:506px;width:96px;height:34px;font-size:14px;border-color:var(--red);color:var(--red);background:rgba(198,69,69,.08)">未落库</div>
+  <div class="cap"><span class="tag">S6</span><span class="txt" id="s6cap">门禁只看头不看 body</span></div>
+</section>
+
+<!-- S7 收尾 -->
+<section class="scene" id="s7">
+  <div class="kick"><div class="knum">7</div><div><div class="ken">RECAP</div><div class="kzh">收灶</div></div></div>
+  <div class="log chip">done · 52s</div>
+  <div id="s7strip" style="position:absolute;inset:0;transform-origin:640px 272px">
+    <div class="card" id="s7n1" style="left:171px;top:240px;width:220px;height:64px;display:flex;align-items:center;gap:10px;padding:0 16px">
+      <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none"></span><span style="font-size:15px;color:var(--mut)">bootstrap 拉配置</span>
+    </div>
+    <div class="card" id="s7n2" style="left:447px;top:240px;width:180px;height:64px;display:flex;align-items:center;gap:10px;padding:0 16px">
+      <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none"></span><span style="font-size:15px;color:var(--mut)">Bean / Tomcat</span>
+    </div>
+    <div class="card" id="s7n3" style="left:683px;top:240px;width:180px;height:64px;display:flex;align-items:center;gap:10px;padding:0 16px">
+      <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none"></span><span style="font-size:15px;color:var(--mut)">Dubbo 登记</span>
+    </div>
+    <div class="card" id="s7n4" style="left:919px;top:240px;width:190px;height:64px;display:flex;align-items:center;gap:10px;padding:0 16px">
+      <span class="dot" style="width:10px;height:10px;border-radius:50%;background:var(--dim);flex:none"></span><span style="font-size:15px;color:var(--mut)">就绪 · 8074</span>
+    </div>
+    <svg class="ov" width="1280" height="720" viewBox="0 0 1280 720">
+      <g fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path class="draw" id="s7a1" d="M395 272 H441 M433 265 L442 272 L433 279"/>
+        <path class="draw" id="s7a2" d="M631 272 H677 M669 265 L678 272 L669 279"/>
+        <path class="draw" id="s7a3" d="M867 272 H913 M905 265 L914 272 L905 279"/>
+      </g>
+    </svg>
+  </div>
+  <div id="s7spike" style="position:absolute;left:0;right:0;top:326px;text-align:center;font-size:28px;color:var(--amber)">✱</div>
+  <div style="position:absolute;left:0;right:0;top:392px;text-align:center;font-size:40px;font-weight:800">
+    <span id="s7w1" style="display:inline-block">配置先于一切；</span><span id="s7w2" style="display:inline-block;color:var(--cy2)">校验推迟到调用</span>
+  </div>
+  <div class="cap"><span class="tag">S7</span><span class="txt" id="s7cap">收灶：先备料，再开火，电话本最后翻</span></div>
+</section>
+
+</div></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const c01=x=>x<0?0:x>1?1:x;
+const eo=p=>1-Math.pow(1-p,3);
+const eio=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
+const back=p=>{const c=1.70158;return 1+(c+1)*Math.pow(p-1,3)+c*Math.pow(p-1,2)};
+function enter(el,lt,s,d,dy){dy=dy===undefined?18:dy;const p=eo(c01((lt-s)/d));el.style.opacity=p;el.style.transform='translateY('+((1-p)*dy)+'px)'}
+function pop(el,lt,s,d,rot){const q=c01((lt-s)/d),p=back(q);el.style.opacity=c01(q*2);el.style.transform='rotate('+(rot||0)+'deg) scale('+(.8+.2*p)+')'}
+function draw(el,lt,s,d){const p=eo(c01((lt-s)/d));el.style.strokeDashoffset=el._len*(1-p);el.style.opacity=p>0?1:0}
+function type(el,txt,lt,s,d){el.textContent=txt.slice(0,Math.round(c01((lt-s)/d)*txt.length))}
+function caret(el,lt,s,d){el.style.opacity=(lt>=s&&lt<=s+d+.4)?(Math.floor(lt*2.5)%2?0.15:1):0}
+function fly(el,lt,s,d,x0,y0,x1,y1,arc){const q=c01((lt-s)/d),e=eio(q);el.style.transform='translate('+(x0+(x1-x0)*e)+'px,'+(y0+(y1-y0)*e-arc*4*e*(1-e))+'px)';el.style.opacity=(lt>=s&&lt<s+d)?c01((lt-s)/.12):0}
+function along(g,path,lt,s,d){const q=c01((lt-s)/d),pt=path.getPointAtLength(path._len*eio(q));g.setAttribute('transform','translate('+pt.x+' '+pt.y+')');g.style.opacity=(lt>=s&&lt<=s+d)?1:0}
+document.querySelectorAll('path.draw').forEach(p=>{p._len=p.getTotalLength();p.style.strokeDasharray=p._len;p.style.strokeDashoffset=p._len;p.style.opacity=0});
+
+const C={ink:'#f6f7fb',mut:'#94a3b8',dim:'#64748b',line:'#334155',cy:'#0891b2',cy2:'#38bdf8',teal:'#5DB8A6',amber:'#E8A55A',green:'#5DB872',red:'#C64545'};
+
+function r1(lt){
+  enter($('s1t1'),lt,.25,.5,26);enter($('s1t2'),lt,.45,.5,26);enter($('s1t3'),lt,.65,.5,26);
+  enter($('s1sub'),lt,1.2,.5,12);
+  const b=eo(c01((lt-2)/.5));$('s1bar').style.transform='scaleX('+b+')';$('s1bar').style.opacity=b;
+  draw($('s1g'),lt,2.6,.4);draw($('s1b'),lt,2.75,.4);draw($('s1a'),lt,2.9,.4);draw($('s1a2'),lt,3.0,.4);
+  draw($('s1s'),lt,3.15,.4);draw($('s1d'),lt,3.3,.4);draw($('s1w'),lt,3.45,.4);
+  $('s1sign').style.opacity=c01((lt-3.9)/.3);
+  pop($('s1spike'),lt,4.1,.45);
+  enter($('s1cap'),lt,1.0,.5,8);
+}
+function r2(lt){
+  enter($('s2app'),lt,.3,.5);pop($('s2nacos'),lt,.5,.5);
+  draw($('s2l1'),lt,.7,.5);
+  enter($('s2env'),lt,1.5,.55);
+  draw($('s2p1'),lt,1.7,.6);draw($('s2p2'),lt,1.9,.6);draw($('s2p3'),lt,2.1,.6);
+  along($('s2k1'),$('s2p1'),lt,3.0,1.1);along($('s2k2'),$('s2p2'),lt,3.9,1.1);along($('s2k3'),$('s2p3'),lt,4.8,1.1);
+  for(let i=1;i<=3;i++){
+    const a=4.1+(i-1)*.9,q=eo(c01((lt-a)/.45));
+    $('s2fill'+i).style.transform='scaleX('+q+')';
+    $('s2lab'+i).style.color=q>=1?C.ink:C.dim;
+    $('s2row'+i).style.borderColor=q>=1?C.cy:C.line;
+    $('s2tag'+i).style.opacity=.4+.6*q;
+  }
+  pop($('s2stamp'),lt,6.3,.5,-4);
+  enter($('s2order'),lt,6.6,.45,10);
+  enter($('s2cap'),lt,.8,.5,8);
+}
+function r3(lt){
+  enter($('s3dock'),lt,.2,.5);
+  enter($('s3head'),lt,.4,.45,10);
+  pop($('s3b1'),lt,1.5,.5);pop($('s3b2'),lt,1.85,.5);pop($('s3b3'),lt,2.2,.5);
+  fly($('s3f1'),lt,2.1,.85,76,164,375,372,60);
+  fly($('s3f2'),lt,2.55,.85,76,198,555,372,60);
+  fly($('s3f3'),lt,3.0,.85,76,232,735,372,60);
+  const lands=[2.95,3.4,3.85];
+  for(let i=1;i<=3;i++){
+    const q=c01((lt-lands[i-1])/.3),sl=$('s3slot'+i);
+    sl.style.borderColor=q>0?C.cy2:C.dim;sl.style.borderStyle=q>0?'solid':'dashed';
+    sl.style.color=q>0?C.cy2:C.dim;sl.style.background='rgba(56,189,248,'+(.12*q)+')';
+    sl.textContent=q>0?('值 '+i+' ✓'):'等待配置';
+    $('s3dc'+i).style.opacity=lt>lands[i-1]?.35:1;
+  }
+  pop($('s3fire'),lt,3.95,.45);
+  enter($('s3tom'),lt,3.6,.55);
+  enter($('s3r1'),lt,4.0,.4,8);
+  const dv=(lt>4.5&&lt<5.6)?1:0;$('s3dots').style.opacity=dv;
+  $('s3dotbar').style.transform='scaleX('+c01((lt-4.5)/1)+')';
+  enter($('s3r2'),lt,5.5,.4,8);
+  enter($('s3port'),lt,6.0,.4,8);
+  const on=lt>=6.2;
+  $('s3lamp').style.background=on?C.green:C.amber;
+  $('s3lamp').style.boxShadow=on?'0 0 12px '+C.green:'none';
+  const rq=c01((lt-6.2)/.75);
+  $('s3ring').style.opacity=(lt>=6.2&&lt<6.95)?(1-rq)*.8:0;
+  $('s3ring').style.transform='scale('+(1+1.8*eo(rq))+')';
+  enter($('s3cap'),lt,.8,.5,8);
+}
+function r4(lt){
+  enter($('s4head'),lt,.2,.45,10);
+  const drops=[1.2,1.7,2.2,2.7];
+  for(let i=1;i<=4;i++){
+    const sl=$('s4sl'+i);
+    sl.style.opacity=c01((lt-.3)/.3)*(1-c01((lt-drops[i-1])/.3));
+    enter($('s4c'+i),lt,drops[i-1],.45,-26);
+    pop($('s4st'+i),lt,drops[i-1]+.3,.4,-6);
+  }
+  const g=lt>=3.8;
+  $('s4c1').style.borderColor=g?C.green:C.line;
+  $('s4c1').style.boxShadow=g?'0 0 18px rgba(93,184,114,.35)':'0 8px 24px rgba(0,0,0,.35)';
+  pop($('s4pg'),lt,3.85,.4);
+  enter($('s4p2'),lt,4.2,.35,6);enter($('s4p3'),lt,4.45,.35,6);enter($('s4p4'),lt,4.7,.35,6);
+  $('s4cr').setAttribute('width',700*eo(c01((lt-5.6)/.8)));
+  enter($('s4ghost'),lt,5.6,.5,8);
+  enter($('s4lab'),lt,6.0,.4,6);
+  enter($('s4cap'),lt,.5,.5,8);
+}
+const CMD5A='curl http://127.0.0.1:8074/risk/rule/select';
+const CMD5B='curl -H "username: …" http://…/risk/rule/select';
+function r5(lt){
+  pop($('s5term'),lt,.3,.5);
+  pop($('s5get'),lt,.9,.35);
+  type($('s5c1'),CMD5A,lt,1.0,1.8);caret($('s5car1'),lt,1.0,1.8);
+  pop($('s5ca'),lt,3.0,.45);
+  for(let i=1;i<=4;i++)enter($('s5j'+i),lt,3.1+(i-1)*.15,.3,6);
+  pop($('s5uchip'),lt,4.4,.35);
+  type($('s5c2'),CMD5B,lt,4.5,1.0);caret($('s5car2'),lt,4.5,1.0);
+  pop($('s5cb'),lt,5.6,.45);
+  for(let i=5;i<=8;i++)enter($('s5j'+i),lt,5.7+(i-5)*.15,.3,6);
+  pop($('s5stamp'),lt,6.1,.5,-3);
+  enter($('s5note'),lt,6.4,.4,8);
+  enter($('s5hint'),lt,6.3,.4,6);
+  enter($('s5cap'),lt,.6,.5,8);
+}
+const CMD6A='curl -X POST …/risk/rule/create';
+const CMD6B='curl -X POST -H "username: …" …/risk/rule/create';
+function r6(lt){
+  enter($('s6term'),lt,.2,.5);
+  enter($('s6r1'),lt,.6,.3,6);
+  type($('s6c1'),CMD6A,lt,.8,.9);
+  enter($('s6noh'),lt,1.8,.3,6);
+  enter($('s6resp1'),lt,2.7,.3,6);
+  $('s6lane').style.opacity=c01((lt-.4)/.4);
+  enter($('s6gate'),lt,.5,.4,8);
+  $('s6arm').style.transform='rotate('+(-72*eio(c01((lt-3.4)/.5)))+'deg)';
+  const p1=$('s6pk1');let x1=520,o1=0;
+  if(lt>=1.9&&lt<2.5){const q=(lt-1.9)/.6;x1=520+148*q*q;o1=c01((lt-1.9)/.15)}
+  else if(lt>=2.5&&lt<2.95){x1=668+4*(1-c01((lt-2.5)/.45))*Math.sin((lt-2.5)*45);o1=1}
+  else if(lt>=2.95){x1=668-108*eo(c01((lt-2.95)/.45));o1=.35}
+  p1.style.transform='translate('+x1+'px,306px)';p1.style.opacity=o1;
+  pop($('s6red'),lt,2.7,.45);
+  enter($('s6r2'),lt,3.5,.3,6);
+  type($('s6c2'),CMD6B,lt,3.6,.7);
+  enter($('s6chips2'),lt,4.35,.3,6);
+  const p2=$('s6pk2');
+  const q2=c01((lt-4.4)/.6);
+  p2.style.transform='translate('+(520+460*eio(q2))+'px,306px)';
+  p2.style.opacity=lt>=4.4?c01((lt-4.4)/.15):0;
+  enter($('s6biz'),lt,4.8,.45,10);
+  pop($('s6amber'),lt,5.05,.45);
+  const u=eo(c01((lt-5.6)/.4));$('s6ul').style.transform='scaleX('+u+')';$('s6ul').style.opacity=u;
+  $('s6db').style.opacity=c01((lt-5.7)/.3);
+  pop($('s6nostore'),lt,5.8,.45,-5);
+  enter($('s6resp2'),lt,5.1,.3,6);
+  enter($('s6cap'),lt,.5,.5,8);
+}
+function r7(lt){
+  for(let i=1;i<=4;i++){
+    const s=.4+(i-1)*.6,q=c01((lt-s)/.3),n=$('s7n'+i);
+    n.style.borderColor=q>0?C.cy2:C.line;
+    n.style.boxShadow=q>0?'0 0 16px rgba(56,189,248,.25)':'0 8px 24px rgba(0,0,0,.35)';
+    n.querySelector('.dot').style.background=q>0?C.cy2:C.dim;
+    n.querySelector('.dot').style.boxShadow=q>0?'0 0 8px '+C.cy2:'none';
+    n.querySelector('span:last-child').style.color=q>0?C.ink:C.mut;
+    n.style.transform='scale('+(1+.05*Math.sin(Math.PI*c01((lt-s)/.45)))+')';
+  }
+  draw($('s7a1'),lt,.75,.4);draw($('s7a2'),lt,1.35,.4);draw($('s7a3'),lt,1.95,.4);
+  const d=eio(c01((lt-2.6)/.6)),st=$('s7strip');
+  st.style.transform='translateY('+(-70*d)+'px) scale('+(1-.15*d)+')';
+  st.style.opacity=1-.5*d;
+  enter($('s7w1'),lt,3.0,.5,16);enter($('s7w2'),lt,3.3,.5,16);
+  pop($('s7spike'),lt,3.9,.45);
+  enter($('s7cap'),lt,.5,.5,8);
+}
+
+const scenes=[
+  {el:$('s1'),start:0,end:6,r:r1},
+  {el:$('s2'),start:6,end:14,r:r2},
+  {el:$('s3'),start:14,end:22,r:r3},
+  {el:$('s4'),start:22,end:30,r:r4},
+  {el:$('s5'),start:30,end:38,r:r5},
+  {el:$('s6'),start:38,end:46,r:r6},
+  {el:$('s7'),start:46,end:52,r:r7}
+];
+const DUR=52;
+let t=0,playing=true,speed=1,drag=false,last=performance.now();
+
+function render(tt){
+  for(const s of scenes){
+    const tin=c01((tt-(s.start-.35))/.35),tout=c01((s.end+.05-tt)/.35),o=Math.min(tin,tout);
+    s.el.style.opacity=o;
+    s.el.style.visibility=o>0?'visible':'hidden';
+    s.el.style.transform='translateY('+((1-o)*14)+'px)';
+    if(o>0)s.r(tt-s.start);
+  }
+  const pc=tt/DUR*100;
+  $('fill').style.width=pc+'%';
+  $('handle').style.left=pc+'%';
+  $('time').textContent=tt.toFixed(1)+' / 52.0s';
+  $('pp').textContent=playing?'⏸':'▶';
+}
+function seek(v){t=Math.max(0,Math.min(DUR,v));render(t)}
+function fit(){
+  const s=Math.min((innerWidth-24)/1280,(innerHeight-52-24)/720);
+  $('stage').style.transform='scale('+s+')';
+}
+addEventListener('resize',fit);
+
+// bar: ticks + jumps + speeds
+const track=$('track');
+scenes.forEach((s,i)=>{
+  const tk=document.createElement('div');tk.className='tick';tk.style.left=(s.start/DUR*100)+'%';tk.title='S'+(i+1);track.appendChild(tk);
+  const b=document.createElement('button');b.textContent=i+1;b.title='跳到 S'+(i+1);
+  b.onclick=()=>{seek(s.start+.02)};
+  $('jumps').appendChild(b);
+});
+[0.5,1,2].forEach(v=>{
+  const b=document.createElement('button');b.textContent=v+'×';if(v===1)b.classList.add('on');
+  b.onclick=()=>{speed=v;[...$('speeds').children].forEach(x=>x.classList.toggle('on',x===b))};
+  $('speeds').appendChild(b);
+});
+$('pp').onclick=()=>{if(!playing&&t>=DUR)t=0;playing=!playing;render(t)};
+function dragTo(e){const r=track.getBoundingClientRect();seek(c01((e.clientX-r.left)/r.width)*DUR)}
+track.addEventListener('pointerdown',e=>{drag=true;track.setPointerCapture(e.pointerId);dragTo(e)});
+track.addEventListener('pointermove',e=>{if(drag)dragTo(e)});
+track.addEventListener('pointerup',()=>{drag=false});
+track.addEventListener('pointercancel',()=>{drag=false});
+
+addEventListener('keydown',e=>{
+  if(e.code==='Space'){e.preventDefault();$('pp').click()}
+  else if(e.key==='ArrowLeft'){e.preventDefault();seek(t-1)}
+  else if(e.key==='ArrowRight'){e.preventDefault();seek(t+1)}
+  else if(e.key>='1'&&e.key<='7'){seek(scenes[+e.key-1].start+.02)}
+});
+function hashSeek(){
+  const m=location.hash.match(/t=([\d.]+)/);
+  if(m){playing=false;seek(parseFloat(m[1]))}
+}
+addEventListener('hashchange',hashSeek);
+
+function loop(now){
+  const dt=Math.min((now-last)/1000,.1);last=now;
+  if(playing&&!drag){t=Math.min(DUR,t+dt*speed);if(t>=DUR)playing=false}
+  render(t);
+  requestAnimationFrame(loop);
+}
+fit();
+const m0=location.hash.match(/t=([\d.]+)/);
+if(m0){playing=false;t=Math.max(0,Math.min(DUR,parseFloat(m0[1])))}
+render(t);
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

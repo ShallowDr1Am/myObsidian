@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · Filter 链+隐式传参（4.3）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:13px;line-height:1.55}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><h1>批注拆解 · 指标埋点入口（MetricConfig）</h1><div class="sub">埋点入口=MetricClient；本 starter 自研 HTTP 推送（RestTemplate），非 Micrometer registry 导出；数据流向见 10。全文36行。</div><div class="wrap"><div class="code"><h4>MetricConfig.java · 全文</h4><div class="ln"><span class="n">20</span><span>@Configuration</span></div><div class="ln"><span class="n">21</span><span class="hl" style="background:#e11d4840">@ConditionalOnBean({MetricProperties.class})</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">22</span><span>public class MetricConfig {</span></div><div class="ln"><span class="n">23</span><span></span></div><div class="ln"><span class="n">24</span><span class="hl" style="background:#0891b240">    @Bean</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">25</span><span>    public MetricClient metricClient(RestTemplate metricRestTemplate, MetricProperties metricProperties) throws UnknownHostException {</span></div><div class="ln"><span class="n">26</span><span class="hl" style="background:#7c3aed40">        return new MetricClientImpl(metricRestTemplate, metricProperties);</span><span class="b" style="background:#7c3aed">3</span></div><div class="ln"><span class="n">27</span><span>    }</span></div><div class="ln"><span class="n">28</span><span></span></div><div class="ln"><span class="n">29</span><span class="hl" style="background:#05966940">    @Bean("metricRestTemplate")</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">30</span><span>    public RestTemplate metricRestTemplate() {</span></div><div class="ln"><span class="n">31</span><span>        HttpComponentsClientHttpRequestFactory factory = new HttpComponentsClientHttpRequestFactory();</span></div><div class="ln"><span class="n">32</span><span class="hl" style="background:#d9770640">        factory.setConnectTimeout(5000);</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">33</span><span>        factory.setReadTimeout(10000);</span></div><div class="ln"><span class="n">34</span><span>        return new RestTemplate(factory);</span></div><div class="ln"><span class="n">35</span><span>    }</span></div><div class="ln"><span class="n">36</span><span>}</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>@ConditionalOnBean(MetricProperties)<span class="tag">L21</span></h3><p>配了 metrics 才装配＝开关。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>MetricClient Bean<span class="tag">L24</span></h3><p>埋点入口门面；业务/MetricsFilter 调它计数计时。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>MetricClientImpl<span class="tag">L26</span></h3><p>实现持 restTemplate+properties；把指标经 HTTP 推出去。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>metricRestTemplate<span class="tag">L29</span></h3><p>上报专用 RestTemplate，与业务 RestTemplate 隔离。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>超时 5s/10s<span class="tag">L32</span></h3><p>上报有界超时＝不拖垮业务；失败舍指标保业务。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

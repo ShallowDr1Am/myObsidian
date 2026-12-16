@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · MetricJson（内容幂等键：排序+留null+去运输字段+sha256）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · MetricJson（内容幂等键：排序+留null+去运输字段+sha256）</h1><div class="sub">左：S-report-service MetricJson 关键行；右：逐条批注。机制见 10§六。</div><div class="wrap"><div class="code"><h4>MetricJson.java</h4><div class="ln"><span class="n">144</span><span>public static String canonical(Object value) {</span></div><div class="ln"><span class="n">146</span><span class="hl" style="background:#0891b240">  return JSON.toJSONString(sorted(tree), WriteMapNullValue);</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">151</span><span class="hl" style="background:#7c3aed40">  Map&lt;String,Object&gt; result = new TreeMap&lt;&gt;();</span><span class="b" style="background:#7c3aed">3</span></div><div class="ln"><span class="n">154</span><span class="hl" style="background:#05966940">  if (!(&quot;powerCapacityFacts&quot;.equals(key) &amp;&amp; item==null ...))</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">169</span><span class="hl" style="background:#d9770640">public static String hash(Object v){return sha256(canonical(v));}</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">231</span><span class="hl" style="background:#db277740">  for (f: reportId,partNo,partCount,payloadHash,pageHash) remove(f);</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>稳定 JSON 入口<span class="tag">L144</span></h3><p><code>canonical</code> 生成归档/游标/摘要共用的稳定串：先写、再读、再排序。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>保留显式 null<span class="tag">L146</span></h3><p><code>WriteMapNullValue</code> 让 null 字段也写出来，摘要才与历史归档一致。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>字段名排序<span class="tag">L151</span></h3><p><code>TreeMap</code> 按 key 排序——key 顺序不同但内容相同的两份 JSON 得到同一串（幂等地基）。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>新增空字段忽略<span class="tag">L154</span></h3><p>旧请求没有 powerCapacityFacts；新增且为 null 时跳过，避免旧请求重试时摘要校验失败（向后兼容）。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>摘要=sha256(canonical)<span class="tag">L169</span></h3><p>内容相同则摘要相同，用作幂等键 / 文档 ID。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>语义内容=去运输字段<span class="tag">L231</span></h3><p><code>semantic</code> 去掉 reportId/分片/摘要等运输字段，只留业务内容算摘要（内容幂等键）。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

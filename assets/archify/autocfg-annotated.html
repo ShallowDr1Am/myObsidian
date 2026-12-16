@@ -1,0 +1,31 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 工单接管侧 ⑨–⑪（15s 扫 operating，tryLock 保单实例，失败回滚）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:13px;line-height:1.55}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;align-items:flex-start}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.t{flex:1;min-width:0;white-space:pre-wrap;overflow-wrap:break-word;tab-size:4}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><h1>批注拆解 · 自动装配入口（spring.factories 如何变成 Bean）</h1><div class="sub">左：intra starter 真实行；右：逐条批注。机制见 07 L2。</div><div class="wrap"><div class="code"><h4>META-INF/spring.factories（全文就一行）</h4><div class="ln"><span class="n">1</span><span class="hl" style="background:#e11d4840">org.springframework.boot.autoconfigure.EnableAutoConfiguration=com.didi.IntraDruidMyBatisAutoConfig</span><span class="b" style="background:#e11d48">1</span></div><h4>IntraDruidMyBatisAutoConfig.java</h4><div class="ln"><span class="n">39</span><span class="hl" style="background:#0891b240">@Configuration</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">41</span><span class="hl" style="background:#7c3aed40">@MapperScan({&quot;com.didi.dao&quot;, &quot;com.didi.base.dao&quot;, ...})</span><span class="b" style="background:#7c3aed">3</span></div><div class="ln"><span class="n">48</span><span class="hl" style="background:#05966940">@ConditionalOnBean(DruidDataSourceProperties.class)</span><span class="b" style="background:#059669">4</span></div><div class="ln"><span class="n">49</span><span>public class IntraDruidMyBatisAutoConfig implements EnvironmentAware {</span></div><div class="ln"><span class="n">60</span><span class="hl" style="background:#d9770640">@Bean(&quot;intraDataSource&quot;)</span><span class="b" style="background:#d97706">5</span></div><div class="ln"><span class="n">81</span><span class="hl" style="background:#db277740">@Bean(&quot;intraJdbcTemplate&quot;)</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>谁读 spring.factories<span class="tag">L1</span></h3><p>启动时 <code>SpringFactoriesLoader</code> 扫所有 jar 的 META-INF/spring.factories，按 key <code>EnableAutoConfiguration</code> 收集类名；⚠️ Boot 3.0 改读 <code>META-INF/spring/...AutoConfiguration.imports</code>（面试常考）。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>类名变配置类<span class="tag">L39</span></h3><p>收集到的类被当 <code>@Configuration</code> 解析成 BeanDefinition（图纸），再实例化成容器里的 Bean；不是 new 出来而是容器统一造。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>顺带扫 DAO<span class="tag">L41</span></h3><p><code>@MapperScan</code> 把指定包的 MyBatis mapper 接口登记成 Bean；starter 借自动配置把扫包也一起带进来。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>条件闸门<span class="tag">L48</span></h3><p><code>@ConditionalOnBean</code>：容器里已有 DruidDataSourceProperties 才装配本类；没有就整类跳过，避免缺配置硬装。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>真正产出的 Bean<span class="tag">L60</span></h3><p><code>@Bean("intraDataSource")</code> 方法返回值进容器，名字 intraDataSource；业务注入的就是它。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>配套 Bean<span class="tag">L81</span></h3><p>同一个配置类再产 JdbcTemplate；一个 starter 通常产一组配套 Bean 而非单个。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

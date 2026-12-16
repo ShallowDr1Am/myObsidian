@@ -1,0 +1,56 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 策略+注册表（新增类型只加一个类，调用方不改）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 策略+注册表（新增类型只加一个类，调用方不改）</h1><div class="sub">左：S-dns-order 策略模式两处活代码（源码真实行号）；右：逐条批注。机制见 12§2.1。</div><div class="wrap"><div class="code"><h4>LinePercentScheduler.java · S-dns-order</h4>
+<div class="ln"><span class="n">32</span><span>    @Autowired</span></div>
+<div class="ln"><span class="n">33</span><span class="hl" style="background:#e11d4840">    private List&lt;ITrafficLinePercentProcessor&gt; processorList;</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">36</span><span class="hl" style="background:#0891b240">    @Scheduled(cron = &quot;30 * * * * ?&quot;)</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">67</span><span>    public Map&lt;String, List&lt;TrafficLinePercentVo&gt;&gt; get() {</span></div>
+<div class="ln"><span class="n">68</span><span class="hl" style="background:#7c3aed40">        return processorList.stream().collect(Collectors.toMap(</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#7c3aed40">            ITrafficLinePercentProcessor::name,</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#7c3aed40">            ITrafficLinePercentProcessor::percent, (k1,k2) -&gt; k1));</span></div>
+<h4>TrafficScheduleRecordProcessorImpl.java · S-dns-order</h4>
+<div class="ln"><span class="n">45</span><span>    @Autowired</span></div>
+<div class="ln"><span class="n">46</span><span class="hl" style="background:#05966940">    private List&lt;IWorkorderModifyRecordProcessor&gt;</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#05966940">        workorderModifyRecordProcessorList;</span></div>
+<div class="ln"><span class="n">89</span><span class="hl" style="background:#d9770640">        Optional&lt;IWorkorderModifyRecordProcessor&gt; workorderProcessor =</span><span class="b" style="background:#d97706">5</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#d9770640">            workorderModifyRecordProcessorList.stream()</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#d9770640">            .filter(processor -&gt; zoneType.equals(processor.type()))</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#d9770640">            .findFirst();</span></div>
+<div class="ln"><span class="n">90</span><span class="hl" style="background:#2563eb40">        Map&lt;String, WorkorderModifyRecordVo&gt; workorderInfoList =</span><span class="b" style="background:#2563eb">6</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#2563eb40">            workorderProcessor.isPresent() ?</span></div>
+<div class="ln"><span class="n">91</span><span class="hl" style="background:#2563eb40">            workorderProcessor.get().info(orderIdList)</span></div>
+<div class="ln"><span class="n"></span><span class="hl" style="background:#2563eb40">            : Collections.emptyMap();</span></div>
+</div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>全部实现自动收集<span class="tag">L33</span></h3><p><code>@Autowired</code> 配一个 List，Spring（负责组装对象的框架容器）就把实现该接口的所有类一次性交进来，像餐厅把某菜系的师傅全部自动排进班表。师傅增减班表自动更新，这行代码不用动。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>调度入口：每分钟第 30 秒<span class="tag">L36</span></h3><p><code>@Scheduled</code> 的 cron（定时规则）「30 * * * * ?」表示每分钟第 30 秒触发，像后厨闹钟到点叫全体师傅开工，算上一分钟的线路流量占比。本地 dev 环境直接跳过。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>建注册表：重复 key 保留前者<span class="tag">L68</span></h3><p><code>toMap</code> 把名单建成「名字到数据」的对照表（注册表），实现自报名字当 key（查表的键）。merge（撞名规则）<code>(k1,k2)-&gt;k1</code> 让重复保留前者，不会启动就炸；同仓 CvmEvent 没给规则，重名即抛异常（§2.1）。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>扩展点：加类型只加一个 Bean<span class="tag">L46</span></h3><p>工单这边同样注入一份实现名单；Bean（交给 Spring 管理的对象）就是一个个实现类。新增一种工单类型只需多写一个实现类交上去，名单自动多一位、调用方一行不改，这就是开闭原则（对扩展开放、对修改关闭）。</p></div>
+<div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>按类型挑实现<span class="tag">L89</span></h3><p><code>filter</code> 逐个问实现「你自报的 type（类型）和当前 zoneType（网络区域类型）一致吗」，<code>findFirst</code> 取第一个匹配的，像按菜名找对应师傅。没匹配到也不报错，返回一个空盒子（Optional）。</p></div>
+<div class="note" style="border-left-color:#2563eb"><h3><span class="b" style="background:#2563eb">6</span>选中就调用，没选中给空结果<span class="tag">L90–91</span></h3><p>盒子里有实现就调它的 <code>info</code> 取工单详情，没有就返回空表兜底，页面不至于报错。调用方只认统一接口，具体哪个实现干活由类型决定，这正是策略模式（同一件事随时换做法）。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

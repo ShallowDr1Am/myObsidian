@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · NacosRegistry（自研注册适配器：翻译地址、先拉后推、订阅去重）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · NacosRegistry（自研注册适配器：翻译地址、先拉后推、订阅去重）</h1><div class="sub">左：S-dubbo-starter 自研注册器关键行；右：逐条批注。机制见 13§十。</div><div class="wrap"><div class="code"><h4>NacosRegistry.java</h4>
+<div class="ln"><span class="n">28</span><span class="hl" style="background:#e11d4840">public class NacosRegistry extends FailbackRegistry {</span><span class="b" style="background:#e11d48">1</span></div>
+<div class="ln"><span class="n">105</span><span class="hl" style="background:#0891b240">    final Instance instance = createInstance(url);</span><span class="b" style="background:#0891b2">2</span></div>
+<div class="ln"><span class="n">137</span><span class="hl" style="background:#7c3aed40">    List&lt;Instance&gt; instances = namingService.getAllInstances(...);</span><span class="b" style="background:#7c3aed">3</span></div>
+<div class="ln"><span class="n">343</span><span class="hl" style="background:#05966940">    if (!nacosListeners.containsKey(serviceName)) {</span><span class="b" style="background:#059669">4</span></div>
+<div class="ln"><span class="n">403</span><span class="hl" style="background:#d9770640">    Instance instance = new Instance();</span><span class="b" style="background:#d97706">5</span></div>
+</div><div class="notes">
+<div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>失败重试的底座<span class="tag">L28</span></h3><p>继承 Dubbo 的「失败重试」基类（FailbackRegistry），意图是注册失败别因一次网络抖动就放弃，要记下来稍后重试。就像打电话没打通，过会儿重拨，而不是挂断就不管了。</p></div>
+<div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>doRegister 拼实例<span class="tag">L105</span></h3><p>把 Dubbo 的服务地址翻译成 Nacos 的「实例卡片」，IP、端口、元数据都写上去；这个类只当翻译，自己不维护实例名单。就像登记窗口只管填表，花名册交给 Nacos 保管。</p></div>
+<div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>先拉一次再订阅<span class="tag">L137</span></h3><p>订阅时先拉一遍当前实例列表并立即通知，再订阅后续变化，两步缺一不可。就像搬新家先抄一遍当前水电读数，再订阅以后的账单——只订阅不抄表，永远拿不到当前读数。</p></div>
+<div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>订阅去重<span class="tag">L343</span></h3><p>先查台账（nacosListeners）里这个服务名订过没有，没订过才订阅并记一笔，就像已订的报纸不再重复订。台账用并发安全的映射，是为多线程访问准备的；否则重复订阅会让同一变更触发多次回调、浪费连接。</p></div>
+<div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>临时实例与心跳剔除<span class="tag">L403</span></h3><p>没有显式设置，Nacos 默认临时实例（ephemeral，即心跳没了就被剔除），像酒店住客持续续房才保留房间。心跳由 Nacos 客户端代发，心跳停了服务端就剔除（默认 5s 心跳、15s 标记不健康、30s 剔除，见§十）。</p></div>
+</div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>

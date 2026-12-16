@@ -1,0 +1,30 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="UTF-8"><title>批注拆解 · 发布前可见性断言（ES 真查得到才算发布）</title><style>
+:root{--bg:#f6f7fb;--panel:#fff;--ink:#1e2430;--muted:#6b7280;--line:#e5e7eb;--mono:ui-monospace,Menlo,Consolas,monospace}
+*{box-sizing:border-box;margin:0;padding:0}body{background:var(--bg);color:var(--ink);font:14px/1.6 -apple-system,"PingFang SC",sans-serif;padding:28px}
+h1{font-size:20px;margin-bottom:4px}.sub{color:var(--muted);margin-bottom:18px}
+.wrap{display:grid;grid-template-columns:minmax(430px,48%) 1fr;gap:20px;align-items:start}
+.code{background:#0f172a;color:#e2e8f0;border-radius:12px;padding:14px;font-family:var(--mono);font-size:12.5px;line-height:1.7;overflow:auto}
+.code h4{color:#94a3b8;font-size:11px;margin:6px 0 4px}.ln{display:flex;white-space:pre}.n{color:#475569;width:2.6em;text-align:right;margin-right:1em;flex:none}
+.hl{border-radius:4px}.b{display:inline-flex;align-items:center;justify-content:center;width:17px;height:17px;border-radius:50%;color:#fff;font-size:11px;font-weight:700;margin-left:8px;flex:none}
+.notes{display:flex;flex-direction:column;gap:10px}.note{background:var(--panel);border:1px solid var(--line);border-left:4px solid;border-radius:10px;padding:10px 14px}
+.note h3{font-size:14px;display:flex;align-items:center;gap:8px;margin-bottom:3px}.note p{color:var(--muted);font-size:13px}
+.note code{font-family:var(--mono);background:#eef1f6;border-radius:4px;padding:0 4px;color:var(--ink)}.tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:1px 8px;margin-left:auto}
+</style></head><body><h1>批注拆解 · 发布前可见性断言（ES 真查得到才算发布）</h1><div class="sub">左：S-report-service MetricPipelineService / MetricJson / MetricJobMapper 关键行；右：逐条批注。机制见 10§七。</div><div class="wrap"><div class="code"><h4>MetricPipelineService.java · visible()</h4><div class="ln"><span class="n">820</span><span class="hl" style="background:#e11d4840">if (anyMatch(... != BROKER_ACKED)) throw new Pending(&quot;BROKER_PENDING&quot;);</span><span class="b" style="background:#e11d48">1</span></div><div class="ln"><span class="n">832</span><span class="hl" style="background:#0891b240">resp = esMetricClient.search(index, termsQuery(&quot;documentId&quot;, ids));</span><span class="b" style="background:#0891b2">2</span></div><div class="ln"><span class="n">834</span><span class="hl" style="background:#7c3aed40">if (resp==null || resp.isTimedOut() || resp.getFailedShards() != 0 ...)</span><span class="b" style="background:#7c3aed">3</span></div><div class="ln"><span class="n">849</span><span class="hl" style="background:#05966940">if (!row.getPayloadHash().equals(hashes.get(id))) missing = true;</span><span class="b" style="background:#059669">4</span></div><h4>MetricJson.java · restoreArchivedRepresentation()</h4><div class="ln"><span class="n">200</span><span class="hl" style="background:#d9770640">if (archived.compareTo(toBigDecimal(actual)) == 0) return archived;</span><span class="b" style="background:#d97706">5</span></div><h4>MetricJobMapper.java · published() 注释</h4><div class="ln"><span class="n">125</span><span class="hl" style="background:#db277740">/** Published SQL versions are authoritative; ES visibility alone ... */</span><span class="b" style="background:#db2777">6</span></div></div><div class="notes"><div class="note" style="border-left-color:#e11d48"><h3><span class="b" style="background:#e11d48">1</span>回执只是入场券<span class="tag">L820</span></h3><p>broker ack（服务端收讫回执）像快递的「已揽件」：只证明消息进了 Kafka，不代表落进 ES。有行没拿到回执就抛 <code>Pending</code>，下轮再等。</p></div><div class="note" style="border-left-color:#0891b2"><h3><span class="b" style="background:#0891b2">2</span>真的去 ES 查一遍<span class="tag">L832</span></h3><p>标记发布前按 documentId 分批回查 ES，还故意多要一个名额（size 加 1）以便抓出重复。查得到，才谈得上可见。</p></div><div class="note" style="border-left-color:#7c3aed"><h3><span class="b" style="background:#7c3aed">3</span>查询不完整不算数<span class="tag">L834</span></h3><p>超时、分片（ES 的分块存储单元）失败，任何一样都让本轮查询不可信，抛 <code>Pending</code> 下轮重来。像清点库存时手电筒忽明忽暗，不能因为没看清就说「没货」。</p></div><div class="note" style="border-left-color:#059669"><h3><span class="b" style="background:#059669">4</span>逐条比对内容摘要<span class="tag">L849</span></h3><p>每篇文档的内容摘要（SHA256 指纹）要和归档逐条对上，缺的标记缺失并重新投递。像收货后按清单逐项核对，全对上才签收。</p></div><div class="note" style="border-left-color:#d97706"><h3><span class="b" style="background:#d97706">5</span>按等值恢复刻度<span class="tag">L200</span></h3><p>ES 把 6600.00 读成 6600.0，只有数值完全相等才恢复归档原来的小数位再算摘要。像把「一公斤半」换回「1.50 公斤」再比重量，只认精确等值，不容舍入。</p></div><div class="note" style="border-left-color:#db2777"><h3><span class="b" style="background:#db2777">6</span>SQL 版本才是权威<span class="tag">L125</span></h3><p>注释钉死权威：只有数据库里标记已发布的版本才算数，光在 ES 里查得到从不构成发布。数据库是唯一真相来源，ES 只是供查询的副本。</p></div></div></div><script>
+window.addEventListener('load',function(){
+  var code=document.querySelector('.code'),notes=document.querySelector('.notes');
+  if(!code||!notes)return;
+  var ns=[].slice.call(notes.children),bs=[].slice.call(code.querySelectorAll('.ln .b'));
+  var cr=code.getBoundingClientRect();
+  notes.style.display='block';notes.style.position='relative';
+  var cursor=0;
+  ns.forEach(function(n,i){
+    var ln=bs[i]?bs[i].closest('.ln'):null;
+    var y=ln?(ln.getBoundingClientRect().top-cr.top):cursor;
+    y=Math.max(y,cursor);
+    n.style.position='absolute';n.style.left='0';n.style.right='0';n.style.top=y+'px';
+    cursor=y+n.offsetHeight+10;
+  });
+  notes.style.height=Math.max(code.offsetHeight,cursor)+'px';
+});
+</script>
+</body></html>
