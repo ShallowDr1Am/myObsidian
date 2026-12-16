@@ -1,0 +1,35 @@
+assets/archify/ds-annotated.html
+  s_e84ea64eed1dba::t_6d2467bf130a00 1-70
+assets/archify/dsmapper-annotated.html
+  s_e84ea64eed1dba::t_d52d314d2ac0dd 1-31
+assets/archify/excalarm-annotated.html
+  s_e84ea64eed1dba::t_d0b006aed5169d 1-31
+assets/archify/exchandle-annotated.html
+  s_e84ea64eed1dba::t_4e14fcd2c33b88 1-34
+assets/archify/mdcwrap-annotated.html
+  s_e84ea64eed1dba::t_64c9a454cfa4c9 1-45
+assets/archify/metriccfg-annotated.html
+  s_e84ea64eed1dba::t_b73c57d0311cd4 1-31
+assets/archify/metricjson-annotated.html
+  s_e84ea64eed1dba::t_c1dca7789972e2 1-30
+assets/archify/metricpipe-sequence.html
+  s_e84ea64eed1dba::t_26c5dc8d8da93a 1-16709
+assets/archify/outbox-annotated.html
+  s_e84ea64eed1dba::t_6cea0a11815acf 1-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8-2612152207.149",
+  "base_commit_sha": "bf4a419de002bd5467c9a587289384a130e01925",
+  "prompts": {},
+  "sessions": {
+    "s_e84ea64eed1dba": {
+      "agent_id": {
+        "tool": "deepseek-harness",
+        "id": "session-98e3b784-6b00-40ed-b0e7-2eb88d649d2f",
+        "model": "qwen4-max"
+      },
+      "human_author": "ShallowDr1Am <邮箱[1].个人.邮箱>"
+    }
+  }
+}
