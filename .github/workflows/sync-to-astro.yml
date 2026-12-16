@@ -53,7 +53,7 @@ jobs:
           # 不参与同步的目录：工具配置、备份、生成产物、临时文件
           # assets/archify 是笔记真正引用的图表（61 张 PNG），必须同步；
           # assets 下其它子目录（labs / video）是产物，排除
-          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash scripts Users node_modules astro-repo assets/labs assets/video)
+          EXCLUDES=(.git .github .obsidian .claude .archify .code-analysis-infra .trash scripts Users node_modules astro-repo assets/video)
 
           # 用 find 列出所有要拷的文件，再用 cp --parents 保留相对路径（GNU cp，Ubuntu runner 自带）
           # 1) 构造 find 的 -path 排除表达式
@@ -70,7 +70,7 @@ jobs:
           FIND_ARGS+=(-path "./astro-repo" -prune -o -path "./astro-repo/*" -prune -o)
           find . -mindepth 1 "${FIND_ARGS[@]}" -type f \
             \( -name '*.md' -o -name '*.mdx' -o -name '*.png' -o -name '*.jpg' -o -name '*.jpeg' \
-               -o -name '*.gif' -o -name '*.webp' -o -name '*.svg' -o -name '*.mp4' \) -print \
+               -o -name '*.gif' -o -name '*.webp' -o -name '*.svg' \) -print \
           | while IFS= read -r f; do
               rel="${f#./}"
               mkdir -p "$DEST/$(dirname "$rel")"
