@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>04 验证页 · starter 手写练习</title>
+<style>
+  :root{--bg:#f6f7f9;--card:#fff;--ink:#1a202c;--mut:#5a6472;--line:#e2e6ea;--acc:#0f766e;--accbg:#e6f4f2;--warn:#b45309;--code:#0b1021;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;padding:28px 18px 60px;}
+  .wrap{max-width:860px;margin:0 auto;}
+  h1{font-size:22px;margin:0 0 6px;}
+  .sub{color:var(--mut);margin:0 0 18px;}
+  .loop{background:var(--accbg);border:1px solid #bfe0db;border-radius:10px;padding:12px 14px;margin:0 0 22px;color:#134e4a;}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:0 0 18px;}
+  .card h2{font-size:16px;margin:0 0 6px;}
+  .scene{color:var(--mut);margin:0 0 10px;}
+  textarea{width:100%;min-height:120px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);color:#d7e0ee;border:1px solid #2a3350;border-radius:8px;padding:10px 12px;resize:vertical;}
+  .btns{margin:10px 0 0;display:flex;gap:8px;flex-wrap:wrap;}
+  button{font:13px/1 inherit;padding:8px 14px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer;}
+  button.primary{background:var(--acc);border-color:var(--acc);color:#fff;}
+  button:hover{filter:brightness(0.96);}
+  .answer{display:none;margin:12px 0 0;border-top:1px dashed var(--line);padding-top:12px;}
+  .answer.open{display:block;}
+  .answer pre{background:var(--code);color:#d7e0ee;border-radius:8px;padding:10px 12px;overflow:auto;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;}
+  .why{margin:10px 0 0;}
+  .check{margin:10px 0 0;padding:0;list-style:none;}
+  .check li{margin:4px 0;color:var(--mut);}
+  .check input{margin-right:6px;}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#111827;color:#fff;padding:9px 16px;border-radius:999px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;}
+  .toast.show{opacity:.95;}
+  .tag{display:inline-block;font-size:12px;color:var(--acc);background:var(--accbg);border-radius:6px;padding:2px 8px;margin-left:6px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>04 验证页 · starter 手写练习</h1>
+  <p class="sub">配套《04-starter 是什么》。先自己写，再判分，最后对照。</p>
+  <div class="loop">闭环：① 在编辑区手写 → ② 点「复制我的代码」粘到聊天让 agent 逐行判 → ③ 回本页点「揭示标准答案+解释」对照 → ④ 勾自检清单。<br>编辑区：Tab 缩进、Shift+Tab 反缩进、Enter 自动续上一行缩进、多行选中后 Tab 整体缩进。</div>
+  <div id="exercises"></div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const EX = [
+  {
+    t: "题1 · 让 Boot 自动执行你的装配类",
+    scene: "你写好了 JobAutoConfig，但 Boot 不知道它存在。写出 META-INF/spring.factories 的内容，把它挂上自动执行名单。",
+    answer: "org.springframework.boot.autoconfigure.EnableAutoConfiguration=com.didi.JobAutoConfig",
+    why: "键固定是 EnableAutoConfiguration 的全限定名，值是你的装配类全限定名。没有这一行，Boot 扫不到、零件③不跑，就是普通 jar。",
+    check: ["键写对（org.springframework.boot.autoconfigure.EnableAutoConfiguration）", "值是全限定类名（带包名）", "没有多余空格/换行破坏键值"]
+  },
+  {
+    t: "题2 · 整组配置绑成一个对象",
+    scene: "xxl.job 下有 adminAddresses/accessToken/appName 等 7 项。不用 7 个 @Value，写一个 @ConfigurationProperties 类整组绑定。",
+    answer: "@ConfigurationProperties(prefix = \"xxl.job\")\npublic class XxlJobProperties {\n    private String adminAddresses;\n    private String accessToken;\n    private String appName;\n    // getter / setter 省略\n}",
+    why: "prefix 交一张清单，整组 key 一次绑进对象；有类型、可校验、可嵌套。对照 @Value 零取单项（7 项写 7 遍）。",
+    check: ["prefix 写对（xxl.job）", "字段名与配置 key 驼峰对应", "有 getter/setter（绑定靠 setter）"]
+  },
+  {
+    t: "题3 · 条件门禁：有任务类才装执行器",
+    scene: "服务没写任何任务类时，不该装 XxlJobSpringExecutor。给 @Bean 方法加条件注解实现门禁。",
+    answer: "@Bean\n@ConditionalOnBean(IJobHandler.class)\npublic XxlJobSpringExecutor xxlJobExecutor() {\n    return new XxlJobSpringExecutor();\n}",
+    why: "@ConditionalOnBean 只有容器里已有指定 bean 才生效；没任务类就静默跳过（不报错）。这就是「引了依赖但什么也没发生」的正常现象。",
+    check: ["@Bean 与条件注解同在方法上", "条件指向任务类（IJobHandler，仓库真实接口名）", "理解条件不满足=静默跳过"]
+  },
+  {
+    t: "题4 · 消费方只写一行依赖",
+    scene: "dgw 要用 S-job-starter。写消费方 pom 里那一行依赖（version 由父 pom 管理，不写）。",
+    answer: "<dependency>\n    <groupId>com.didi</groupId>\n    <artifactId>S-job-starter</artifactId>\n</dependency>",
+    why: "构建期 Maven 按坐标从本地仓库 ~/.m2 解析 jar；可只建消费方模块（-pl），不必重建全仓。运行时 Boot 才读 jar 里的 spring.factories。",
+    check: ["groupId/artifactId 写对", "不写 version（继承父 pom）", "分清构建期解析 jar / 运行时读 factories"]
+  },
+  {
+    t: "题5 · 默认不启用：主应用点名启用骨架",
+    scene: "S-datasource 骨架故意不挂 spring.factories。主应用想启用它，写显式引入（不靠自动装配）。",
+    answer: "@SpringBootApplication\n@Import(DataSourceSkeletonConfig.class)\npublic class DgwApplication { }",
+    why: "不挂名单=默认不启用，由主应用 @Import/扫包点名才生效，启用权在主应用；被纳入后仍启动期立即创建（非懒加载）。",
+    check: ["用 @Import（或组件扫描）显式引入", "理解「点名才启用」≠ 懒加载", "知道骨架为何不挂名单（基础设施要显式控制）"]
+  }
+];
+const root = document.getElementById('exercises');
+EX.forEach((e, i) => {
+  const card = document.createElement('div');
+  card.className = 'card';
+  card.innerHTML =
+    '<h2>' + e.t + '<span class="tag">手写</span></h2>' +
+    '<p class="scene">' + e.scene + '</p>' +
+    '<textarea id="ed' + i + '" placeholder="在这里手写你的代码…"></textarea>' +
+    '<div class="btns">' +
+      '<button class="primary" data-copy="' + i + '">复制我的代码</button>' +
+      '<button data-reveal="' + i + '">揭示标准答案+解释</button>' +
+    '</div>' +
+    '<div class="answer" id="ans' + i + '">' +
+      '<pre>' + escapeHtml(e.answer) + '</pre>' +
+      '<p class="why"><strong>为什么：</strong>' + e.why + '</p>' +
+      '<ul class="check">' + e.check.map(c => '<li><label><input type="checkbox">' + c + '</label></li>').join('') + '</ul>' +
+    '</div>';
+  root.appendChild(card);
+});
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+const toast = document.getElementById('toast');
+let tt;
+function say(msg){toast.textContent=msg;toast.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>toast.classList.remove('show'),1800);}
+root.addEventListener('click', ev => {
+  const b = ev.target.closest('button');
+  if(!b) return;
+  if(b.dataset.reveal !== undefined){
+    const i = b.dataset.reveal;
+    const ed = document.getElementById('ed'+i);
+    const ans = document.getElementById('ans'+i);
+    if(!ans.classList.contains('open') && ed.value.trim()===''){
+      say('先自己写一写，再揭示对照');
+      ed.focus();
+      return;
+    }
+    ans.classList.toggle('open');
+    b.textContent = ans.classList.contains('open') ? '收起标准答案' : '揭示标准答案+解释';
+  }
+  if(b.dataset.copy !== undefined){
+    const i = b.dataset.copy;
+    const ed = document.getElementById('ed'+i);
+    const text = ed.value;
+    if(!text.trim()){ say('编辑区还是空的'); return; }
+    const done = () => say('已复制，粘到聊天让 agent 判分');
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(text).then(done).catch(()=>fallback(ed,done));
+    } else fallback(ed,done);
+  }
+});
+function fallback(ed,done){
+  ed.select();
+  try{ document.execCommand('copy'); done(); }catch(e){ say('复制失败，请手动全选复制'); }
+  window.getSelection().removeAllRanges();
+}
+// 代码编辑手感：Tab 缩进 / Shift+Tab 反缩进 / Enter 续缩进 / 多行整体缩进
+root.addEventListener('keydown', ev => {
+  const ed = ev.target;
+  if(ed.tagName !== 'TEXTAREA') return;
+  const v = ed.value, s = ed.selectionStart, e = ed.selectionEnd;
+  const ls = v.lastIndexOf('\n', s-1) + 1;
+  if(ev.key === 'Tab'){
+    ev.preventDefault();
+    if(s !== e && v.slice(s,e).includes('\n')){
+      const le = v.indexOf('\n', e);
+      const end = le === -1 ? v.length : le;
+      const out = v.slice(ls,end).split('\n').map(l => ev.shiftKey ? l.replace(/^ {1,4}/,'') : '    '+l).join('\n');
+      ed.setRangeText(out, ls, end, 'preserve');
+    } else if(ev.shiftKey){
+      const le = v.indexOf('\n', s);
+      const end = le === -1 ? v.length : le;
+      ed.setRangeText(v.slice(ls,end).replace(/^ {1,4}/,''), ls, end, 'preserve');
+    } else {
+      ed.setRangeText('    ', s, e, 'end');
+    }
+  } else if(ev.key === 'Enter'){
+    ev.preventDefault();
+    const indent = (v.slice(ls,s).match(/^[ \t]*/)||[''])[0];
+    ed.setRangeText('\n'+indent, s, e, 'end');
+  }
+});
+</script>
+</body>
+</html>

@@ -185,7 +185,7 @@ ReportEventListener：try-with-resources 启动即断、AtomicLong 沉默看门�
 
 shutdown.sh+startup.sh：kill 通知、2s×200 轮询、120 次(约240s)强杀、只保证进程死不保证排空。交互版 [[svcsh-annotated.html]]；机制 [[17-后端运行素养]]§一。
 
-## 31. 批注拆解 · acl 配置+依赖（annotated code）
+## 31. 批注拆解 · acl 配置（四条：DB 地址在 Nacos / 占位符 / loader.path / thin-jar）
 
 ![[aclcfg-annotated.png]]
 
@@ -347,17 +347,53 @@ GD 类体全文+路径链+四类分流表：校验三类早退不报警不 log.e
 
 EM 中和版+三级定位(174→87行：真实骨架+同型省略标记保真；核心3=报警入口/Dchat/Kafka停用 强高亮⭐，余11次级无高亮)：@Developer 三级定责任人；build 组 stack/app/TRACE_ID；Dchat 主路(L201)；第三方邮件(L141)；Kafka(L148)/默认邮件(L202-207)已注释停用；parseMsg 4 段拆。源码 excalarm-annotated.html。
 
-## 58. 时序 · metricpipe-sequence（指标上报链路）
+## 58. 时序 · metricpipe-sequence（指标上报全链路，白底）
 
 ![[metricpipe-sequence.png]]
 
-7 泳道 4 阶段：Dubbo 分页→幂等归档 receive_record→租约+CAS 状态机→同事务 outbox→publishOutbox→Kafka/Flink→ES；发布前回读 ES 可见性断言；查询按时段选已发布(SQL 版本权威)。交互版 [[metricpipe-sequence.html]]；机制 [[10-指标上报链路]]。
+六泳道四阶段：① 采集端逐页上报＋完成清单 → 接收服务幂等落库（键＝SHA256 业务身份，重传撞键复用只落一条）→ 撞键回读比对内容；② 状态机租约＋CAS 抢任务 → 投影成文档、同事务写 outbox → 轮询逐条发 Kafka → Flink 加工写 ES；③ 发布前按 documentId 回读 ES 核对内容指纹，全部对上才标 PUBLISHED（以数据库为准）；④ 查询返回“当时已发布”的那一版。卡片：归档幂等／投递不丢不重／以数据库为准。交互版 [[metricpipe-sequence.html]] · 矢量 [[metricpipe-sequence.svg]]。机制 [[10-指标上报链路]]§一、§十。
 
 ## 59. 批注 · outbox（设计代码作图：enqueue 落箱 + publishOutbox 投递）
 
 ![[outbox-annotated.png]]
 
 设计代码一律作图的首例：真实控制流＋同型省略＋三级定位。⭐核心4＝事务内幂等落箱 L44／并发撞键回查冻结行 L47／租约批量领取 claimBatch L177／领取+回查一致 require L186；次级＝findByKey L38／checkSameContent L40／findDue L168。桥接：enqueue 只落箱不投递，投递=publishOutbox 另一方法。交互版 [[outbox-annotated.html]]；机制 [[10-指标上报链路]]§四。
+
+## 60. 时序 · twophase-sequence（两阶段采集：分页+完成清单，archify 浅色）
+
+![[twophase-sequence.png]]
+
+archify sequence 浅色美化版（替代手写 SVG）：三泳道（采集/接收归档/核对状态机）＋三段带；页2 丢失(dashed)、清单先到≠页齐(note)、接收端只归档不认完整、比对缺{2,3}→补传原固定分片→3/3+哈希✔才推进；卡片三边界（独立消息顺序不保证/零柜只发清单/无清单分不清还在发vs丢页）。交互版 [[twophase-sequence.html]] · 矢量 [[twophase-sequence.svg]]（带 trace 动画，文档嵌静态 PNG）。机制 [[10-指标上报链路]]§3.1。
+
+## 61. 时序 · idem-sequence（接收幂等：业务身份哈希成键+撞键比对正文，archify 浅色）
+
+![[idem-sequence.png]]
+
+archify sequence 浅色：receive_key=SHA256(canonical([env,app,generation,kind,pageNo/COMPLETE]))；insertReceiveIfAbsent 撞 uniq(environment,receive_key)→findByKeyForUpdate 锁行→比对 body_hash(semantic 去易变)：同→幂等复用只落一条，异→RECORD_CONTENT_CONFLICT 拒绝不覆盖；卡片 canonical 保稳定/semantic 去易变/拒绝而非覆盖。交互版 [[idem-sequence.html]] · 矢量 [[idem-sequence.svg]]。机制 [[10-指标上报链路]]§3.2。
+
+## 62. 架构 · index-btree（索引为什么快：B+树矮胖 vs 红黑树高瘦，白底）
+
+![[index-btree.png]]
+
+B+树：根/内部节点纯路标（16KB 页≈几百方向）→ 叶子放数据行+双向链表，1 亿行 3~4 次 IO；红黑树 2 叉、≈27 层、每跳可能一次 IO，只适合纯内存。卡片：B+树赢在哪/红黑树为何不适合磁盘/本仓 (environment,receive_key) 复合唯一索引设计。交互版 [[index-btree.html]] · 矢量 [[index-btree.svg]]。机制 [[11-数据存储与分层]]§九。
+
+## 63. 流程 · outbox-flow（outbox 落箱与投递数据流转，白底）
+
+![[outbox-flow.png]]
+
+四泳道（业务事务 enqueue／MySQL／轮询 publishOutbox／Kafka）三阶段：① 落箱 findByKey 快路径→insertOutbox 严格插(≠1行抛)→撞键 catch 回查冻结行；② 领取 findDue→claimBatch 租约→findClaimed 回查一致；③ 投递逐条发 Kafka→只改行状态。卡片：为何先查再插／insertOutbox 是分片写入器／投递端保证。交互版 [[outbox-flow.html]] · 矢量 [[outbox-flow.svg]]。机制 [[10-指标上报链路]]§四。
+
+## 64. 架构 · metriccfg-map（指标配置与 Kafka 投递·名词一张图，白底）
+
+![[metriccfg-map.png]]
+
+从上到下一条线：Nacos 推配置 → MetricProperties 接住 → @Validated 启动校验（配错即启动失败）→ enabled 总开关 → KafkaMetricSender 自建生产者 → 专用 Kafka 集群；旁挂四个数值配置（租约/重试/大小/开关）与 acks=all（拒绝 0：无 offset 无法回读核对）。配套 §九 名词逐条解释。交互版 [[metriccfg-map.html]] · 矢量 [[metriccfg-map.svg]]。机制 [[10-指标上报链路]]§九。
+
+## 65. 时序 · gongdan-chain（一张工单的 12 步，白底·纠错版）
+
+![[gongdan-chain.png]]
+
+五泳道三阶段：① 同步提交——POST /domain/apply → 参数校验 → 预检查查 3 张表 → **⑥ 防重复提交＝查 DB 该域名有无未完工单（不是 Redis 锁）** → 起倚天流程 → 同一事务写 3 张工单表 → 返回 operating；② 异步执行——定时任务每 15 秒扫 operating（单实例锁）→ 问外部 LVS 结果（mock:8833）→ 回写 suc/fail；③ 倚天回调推进下一节点（⚠️ 无鉴权、TASK_AGREE 缺 break）。卡片纠正：提交侧防重靠查表会漏并发，Redis tryLock 是执行侧按 orderId 锁。交互版 [[gongdan-chain.html]] · 矢量 [[gongdan-chain.svg]]。机制 [[07-技术TODO]] L★。
 
 ## 验证页（learning-lab）
 
@@ -367,7 +403,7 @@ EM 中和版+三级定位(174→87行：真实骨架+同型省略标记保真；
 
 ## 维护：再生成与同步
 
-**作图规范（2026-12-07 立）**：① 重点标注——关键行/注记加 ⭐，图顶加「重点速览」条(2-3 结论)；② 代码注解——关键代码行行内追加灰色斜体 `// ← 中文解释`，不只靠右栏；③ 代码尽量类体全文无删减；④ 示意/非本仓代码必须标「非本仓文件」。⑤ 路径/流程类图必带「路径链」横条（A→B→C 一行主干），先主干后细节。⑥ 高亮/⭐/行内注解必须落在「实现该论断的那一行」，不得圈方法签名/包围行（如 dev 跳过应圈 isDev 判断行而非方法名）。⑦ 中和版保真减臃：控制流/签名/关键调用=真实原文逐字（零失真）；仅同型 setter/append 连跑折叠为「⋯ L范围·同型略」省略标记（可回源），不编造 prose 伪代码。⑧ 三级定位防「全屏重点」：⭐+强高亮=核心(≤3-4)；编号无高亮=次级注解；灰斜体=上下文。图顶「三级定位」条说明。⑨ 防复发 gate：badge 内容锚定（按实现语句原文唯一定位，不手挑行号）；渲染后跑签名探测器（badge 落方法签名行=可疑，参数注入/入口声明类论断除外）自动 flag；多文件按文件+行号定位。⑩ 设计/机制代码一律作图（2026-12-15 立）：文档里讲设计模式的代码段不留纯代码块堆砌，转批注中和版＋三级定位＋内容锚定（首例 outbox §59）；纯文字只留结论/生活类比/取舍，代码进图。行内注解 `.ic` 按徽章号建键、CSS 须定义，否则不渲染。
+**作图规范（2026-12-07 立）**：① 重点标注——关键行/注记加 ⭐，图顶加「重点速览」条(2-3 结论)；② 代码注解——关键代码行行内追加灰色斜体 `// ← 中文解释`，不只靠右栏；③ 代码尽量类体全文无删减；④ 示意/非本仓代码必须标「非本仓文件」。⑤ 路径/流程类图必带「路径链」横条（A→B→C 一行主干），先主干后细节。⑥ 高亮/⭐/行内注解必须落在「实现该论断的那一行」，不得圈方法签名/包围行（如 dev 跳过应圈 isDev 判断行而非方法名）。⑦ 中和版保真减臃：控制流/签名/关键调用=真实原文逐字（零失真）；仅同型 setter/append 连跑折叠为「⋯ L范围·同型略」省略标记（可回源），不编造 prose 伪代码。⑧ 三级定位防「全屏重点」：⭐+强高亮=核心(≤3-4)；编号无高亮=次级注解；灰斜体=上下文。图顶「三级定位」条说明。⑨ 防复发 gate：badge 内容锚定（按实现语句原文唯一定位，不手挑行号）；渲染后跑签名探测器（badge 落方法签名行=可疑，参数注入/入口声明类论断除外）自动 flag；多文件按文件+行号定位。⑩ 设计/机制代码一律作图（2026-12-15 立）：文档里讲设计模式的代码段不留纯代码块堆砌，转批注中和版＋三级定位＋内容锚定（首例 outbox §59）；纯文字只留结论/生活类比/取舍，代码进图。行内注解 `.ic` 按徽章号建键、CSS 须定义，否则不渲染。⑪ 亮白底偏好（2026-12-17 立）：用户喜亮色/白底；archify 导出 light 后把画布 `#f4f5f7` 提为纯白 `#ffffff` 再截 PNG（sed 全替换），SVG 交付同样白底；后续新图默认白底。⑬ 批注图只精读架构亮点（2026-12-22 立）：⭐ 只标体现通用决策的代码（事务原子/远程补偿/幂等/租约等），业务妥协与历史包袱（手动取头/逐项 if 校验/查表防重）灰显并折叠到骨架 2–4 行+`⋯ 略`，标题直接标"历史包袱"或"缺陷见 18-切片N"；缺陷的代价进 18-改进专题，缺陷的代码不进图。⑫ 讲机制先流程后代码（2026-12-22 立）：涉及代码的章节，先放数据流转/时序图让读者建立整体流向，再放批注代码图对照；顺序反了读者会懵。
 
 源产物在 `podman/.archify/`（archify finalize 输出）。更新一张图分三步：
 
