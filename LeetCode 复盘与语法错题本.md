@@ -46,6 +46,7 @@
 | 换完头还接着走 .next | 换头=本轮全部动作，下一轮才走；用三目 a==null?head:a.next 合成一句 |
 | 盯起点不盯走路人：反转 while(head!=null) | 判 cur!=null，head 不动会 NPE |
 | next 在循环外只存一次 | next=cur.next 必须放循环内每轮重存，否则死循环+空链NPE |
+| 快慢指针直接 fast.next.next | 先判 fast 和 fast.next 都非空再走两步，否则 NPE |
 | 比地址不比内容：回文用 equals 比节点 | ListNode 没重写 equals=比地址；比 val，两指针各走，p2!=null 结束 |
 | 窗户是死框：窗口不滑动/flag 覆盖 | 内层 charAt(i+j)；任一不符 false+break |
 | 只问有没有不数个数：异位词 containsKey | 比计数数组，存在≠个数 |
