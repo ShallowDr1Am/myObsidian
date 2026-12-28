@@ -361,7 +361,7 @@
 | 2026-12-22 | 修订一百二十九：gdpoll 重做为"四个动作"版（锁→扫→推→回滚，88→19 行）；发现 LoadBalanceApplyServiceImpl 自 11 月后顶部增 44 行致行号漂移（register 2749→2793、queryUuidResultTask 1973→2017、trigger 2008→2052、rollback 2012→2056），全部按内容重定位；复核 gdapply/gdcallback 未漂。教训：徽章行号每次出图前按内容 assert，不信任旧行号。条目数不变 72 |
 | 2026-12-23 | 修订一百三十：修 13 张批注图断链——重截脚本把 PNG 写成不带 -annotated 的名字，文档嵌入失效、Obsidian 显示缓存旧图（用户发现 gdpoll 未变）；复制回正确名 + 16 张历史遗留 PNG 重截；全库 76 嵌入审计 0 缺 0 旧；立规范⑭出图后校验嵌入。条目数不变 72 |
 | 2026-12-28 | 修订一百三十一：应要求画 starter 整体设计——architecture 自动/grid 布局在 13 节点跨边界连线下反复触发布局门禁，改用 workflow 三泳道×三阶段一次成图；starter-design 嵌 07 L2 顶部、图廊§66（累计51图）。条目数不变 72 |
-| 2026-12-28 | 修订一百三十二：archify 升 3.4.0（新 draft/build 三步流程，自动挖证据）；答 starter vs antd 类比（工具 vs 前台打印机）、AI 时代 starter 边界（连接层 starter 化、智能层留业务）；用 draft 挖 S-redis-starter 证据后出 redis-starter 图，嵌 07 L2、图廊§67（累计52图）。条目数不变 72 |
+| 2026-12-28 | 修订一百三十二：archify 升 3.4.0（新 draft/build 三步流程，自动挖证据）；答 starter vs antd 类比（工具 vs 前台打印机）、AI 时代 starter 边界（连接层 starter 化、智能层留业务）；用 draft 挖 S-redis-starter 证据后出 redis-starter 图（待用户确认，未入文档；累计 51 图入廊）。条目数不变 72 |
 
 ## 相关笔记
 

@@ -109,11 +109,6 @@
 
 *样板批注 · 交互版 [[melos-annotated.html]]*
 
-**一个真实 starter 拆开看——S-redis-starter 做了四件事**：
-
-![[redis-starter.png]]
-
-*读 10 项配置 → 建主从两个连接池 → 包成 CodisService → 附赠分布式锁和降级开关。交互版 [[redis-starter.html]]*
 
 **两个条件注解**：`@ConditionalOnBean`＝已有某 Bean 才装；`@ConditionalOnMissingBean`＝没有才装、用户自定义则退让。没它们会双份/冲突/缺配置硬装。
 
