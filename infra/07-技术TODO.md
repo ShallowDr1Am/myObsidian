@@ -91,6 +91,10 @@
 
 ## L2 · 自动装配 —— 全项目的地基 ⭐⭐⭐
 
+![[starter-design.png]]
+
+*starter 全景：三泳道（作者 / Spring / 使用者）× 三阶段（构建期打包 → 启动期扫清单 → 条件+实例化）。交互版 [[starter-design.html]]*
+
 **一个 starter = spring.factories 清单 + @Configuration + 若干 @Bean + 条件注解**。启动时 `SpringFactoriesLoader` 扫所有 jar 的清单，按 `EnableAutoConfiguration` key 收集类名，解析成 BeanDefinition 再实例化。
 
 **装配链分两期**：构建期把清单打进 jar，启动期才读清单、按条件决定装不装：
@@ -106,18 +110,6 @@
 *样板批注 · 交互版 [[melos-annotated.html]]*
 
 **两个条件注解**：`@ConditionalOnBean`＝已有某 Bean 才装；`@ConditionalOnMissingBean`＝没有才装、用户自定义则退让。没它们会双份/冲突/缺配置硬装。
-
-**老对照**（📖 认得即可）：
-
-![[autocfg-annotated.png]]
-
-![[autocond-annotated.png]]
-
-*老入口 / 条件差异 · [[autocfg-annotated.html]] · [[autocond-annotated.html]]*
-
-**2.7 → 3.0**：清单从 `spring.factories` 的 EnableAutoConfiguration key 改为 `META-INF/spring/...AutoConfiguration.imports`（每行一类名）。机制不变，换载体。
-
-**追溯一个 Bean 从哪来**：找 @Bean 返回点/构造器（接口→实现绑定处）→ 看清单 → IDE Find Usages → actuator `/beans` 或断点。详见 [[04-starter 是什么]]§十一。
 
 ---
 

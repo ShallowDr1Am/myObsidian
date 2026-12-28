@@ -10,6 +10,8 @@
 | `===`                         | Java 没有三胞胎等号，用 `==`                     |
 | `[i,j]` / `arr.add`           | 数组没字面量：`new int[]{i+1,j+1}`             |
 | `int[] a=Arrays.sort(x)`      | sort 是工人不是工厂：void 原地干，没返回值接             |
+| `new` 当变量名 | new 是关键字不能做名字，换 cur/head2 |
+| `ListNode t = {val:1,next:null}` | JS 对象字面量；Java 要 `new ListNode(1)`，next 默认 null |
 | `for(i, i<n, i++)`            | 三节车厢用分号连：`for(i=0;i<n;i++)`             |
 | 语句漏分号                         | 句末画句号 `;`                               |
 | `int left=right=0`            | 一人一个身份证：`int left=0,right=0`            |
@@ -47,6 +49,7 @@
 | 盯起点不盯走路人：反转 while(head!=null) | 判 cur!=null，head 不动会 NPE |
 | next 在循环外只存一次 | next=cur.next 必须放循环内每轮重存，否则死循环+空链NPE |
 | 快慢指针直接 fast.next.next | 先判 fast 和 fast.next 都非空再走两步，否则 NPE |
+| 加法链表：cur 初始 null / 两边都取 val / 循环不含进位 | 哑节点起头；空的一边当 0；循环条件 l1 或 l2 或 carry |
 | 比地址不比内容：回文用 equals 比节点 | ListNode 没重写 equals=比地址；比 val，两指针各走，p2!=null 结束 |
 | 窗户是死框：窗口不滑动/flag 覆盖 | 内层 charAt(i+j)；任一不符 false+break |
 | 只问有没有不数个数：异位词 containsKey | 比计数数组，存在≠个数 |

@@ -395,6 +395,12 @@ B+树：根/内部节点纯路标（16KB 页≈几百方向）→ 叶子放数�
 
 五泳道三阶段：① 同步提交——POST /domain/apply → 参数校验 → 预检查查 3 张表 → **⑥ 防重复提交＝查 DB 该域名有无未完工单（不是 Redis 锁）** → 起倚天流程 → 同一事务写 3 张工单表 → 返回 operating；② 异步执行——定时任务每 15 秒扫 operating（单实例锁）→ 问外部 LVS 结果（mock:8833）→ 回写 suc/fail；③ 倚天回调推进下一节点（⚠️ 无鉴权、TASK_AGREE 缺 break）。卡片纠正：提交侧防重靠查表会漏并发，Redis tryLock 是执行侧按 orderId 锁。交互版 [[gongdan-chain.html]] · 矢量 [[gongdan-chain.svg]]。机制 [[07-技术TODO]] L★。
 
+## 66. 流程 · starter-design（Spring Boot starter 整体设计，白底）
+
+![[starter-design.png]]
+
+三泳道×三阶段：作者写配置类→登记清单（构建期只打包）→ 使用者 pom 引依赖 → Spring 启动时 FactoriesLoader 扫所有 jar 清单 → 登记 BeanDefinition + 条件检查（@ConditionalOnMissingBean）→ @Bean 实例化进 IoC → 业务 @Autowired 注入。卡片：三件套 / 两期（改 starter 配置要重启）/ 为什么能可覆盖（用户同名 Bean 优先，Boot3 换载体不换原理）。交互版 [[starter-design.html]] · 矢量 [[starter-design.svg]]。机制 [[07-技术TODO]] L2、[[04-starter 是什么]]。
+
 ## 验证页（learning-lab）
 
 ![[04-lab-preview.png]]
