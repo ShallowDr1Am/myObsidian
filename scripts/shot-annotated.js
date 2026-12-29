@@ -1,0 +1,12 @@
+const { execSync } = require('child_process');
+const fs = require('fs');
+const [,, htmlIn, pngOut] = process.argv;
+const html = fs.readFileSync(htmlIn, 'utf8').replace('</body>', `<script>window.addEventListener('load',()=>{setTimeout(()=>{document.title='H'+document.documentElement.scrollHeight;},300);});</script></body>`);
+const tmp = '/tmp/_shot_' + Date.now() + '.html';
+fs.writeFileSync(tmp, html);
+const dom = execSync(`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 --window-size=1400,1000 --virtual-time-budget=5000 --dump-dom "file://${tmp}"`, {stdio:['ignore','pipe','ignore']}).toString();
+const m = dom.match(/<title>H(\d+)<\/title>/);
+const h = m ? Math.ceil(+m[1]) + 20 : 1000;
+execSync(`"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor=2 --window-size=1400,${h} --virtual-time-budget=5000 --screenshot="${pngOut}" "file://${tmp}"`, {stdio:['ignore','ignore','ignore']});
+fs.unlinkSync(tmp);
+console.log('ok h=', h, pngOut);

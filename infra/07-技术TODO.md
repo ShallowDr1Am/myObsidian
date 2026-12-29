@@ -164,6 +164,45 @@
 
 ---
 
+### 4.4 Netty：Dubbo 底下那个"收发字节"的引擎
+
+**它是什么**：一个 Java 网络通信库。你写 `socket.read()` 这种代码又慢又容易错，Netty 把"监听端口、收字节、拆成消息、分发给处理线程"全包了。**Dubbo、gRPC、Redis 客户端、ES 客户端底下都是它**——学一次，到处认得。
+
+**它解决的核心问题：一个线程不能只服务一个连接**
+
+老办法（BIO，阻塞 IO）：一个客户端连上来，就占一个线程等它说话。1000 个连接＝1000 个线程，大部分线程在干等，内存爆、切换忙。
+
+Netty 的办法（NIO，非阻塞 + 事件循环）：**少量线程盯着一堆连接，谁有数据到了就处理谁**。1000 个连接可能只要 8 个线程。
+
+**这就是 Node 的事件循环**——你天天用的那套。`net.createServer(socket => ...)` 底下就是"一个线程轮询所有连接、有数据就回调"。Netty 是同一思想在 JVM 上的实现，只不过它能开多个事件循环线程（默认 = CPU 核数×2），每个线程管一批连接。
+
+**本仓里它在哪**（你不会直接写它，但要知道这条线）：
+
+```
+消费方调接口
+  → Dubbo 代理（看起来像调本地方法）
+  → 序列化成字节
+  → Netty 发出去（消费方的 event loop）
+  ≈≈≈ TCP ≈≈≈
+  → 提供方 Netty 收到（提供方的 event loop 监听着 20880 端口）
+  → 反序列化回"接口名+方法+参数"
+  → Dubbo 按接口名找到实现类，Filter 链走一圈
+  → 你的 NatDubboServiceImpl.queryNat() 执行
+```
+
+**一条铁律，和 Java 那些"换线程就丢"是同一个根**：Netty 的 event loop 线程**不能做耗时操作**。一个连接的处理卡 3 秒，这个线程管的其他几百个连接全等。所以 Dubbo 把业务逻辑派给业务线程池，event loop 只收发。——这就是"IO 线程"和"业务线程"的分工。
+
+**要不要深入**（按你的目标）：
+- ⭐ **必会**：事件循环是什么、为什么不能阻塞 IO 线程、"一个连接一个线程"为什么不行。这三条面试常问，也是理解 Node 和 JVM 差异的桥。
+- 📖 **认得**：Channel / Pipeline / ByteBuf 这几个词（Pipeline 就是 Netty 版的中间件链，和 Dubbo Filter 链一个思路）。
+- ❌ **不用**：手写 Netty 服务、编解码器、零拷贝细节。那是框架开发者的活。
+
+生活类比：餐厅服务员。BIO 是"一桌配一个服务员站旁边等"；Netty 是"一个服务员看十桌，谁举手去谁那"——但服务员不能帮一桌炒菜（耗时），炒菜交给后厨（业务线程池）。
+
+---
+
+---
+
 ## L5 · 日志治理 —— 横切主线 ⭐⭐⭐
 
 **traceId 从四个入口进来，经 MDC 带着走，最后落盘进 ES**。散文机制在 [[08-日志治理]]。
@@ -263,6 +302,8 @@ xxl-job 没有 HTTP 请求，`XxlJobAspect` 切面自生成 traceid。
 **一个业务异常从 Service 抛到前端 JSON，经三层**：`@ControllerAdvice` 接住 → `ExceptionManager` 分流 → JSON 返回。
 
 **四路分流**：参数校验类（早返回，不报警不 log.error）；`BusinessException`（log.error，不报警）；`@Developer` 标记的第三方异常（邮件）；其余 RuntimeException（Dchat 报警 + log.error）。`@Developer` 方法级 → 类级 → 未知。报警带 TRACE_ID。
+
+**分流闸只有一道**：`!(e instanceof BusinessException)`。业务异常是预期内的错，跳过 manager 直奔 log.error + 回 JSON；其余先进 manager 报警，第三方解完 JSON 早退，剩下的落兜底。`filterMsgBody` 按 `$e|a|b|人话` 切 4 段取最后一段给前端。
 
 ![[exchandle-annotated.png]]
 

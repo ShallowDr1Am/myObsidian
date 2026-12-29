@@ -333,7 +333,7 @@ AsyncAppender 异步；discardingThreshold=0 平时不丢、neverBlock=true 过�
 
 ![[exchandle.png]]
 
-GD 类体全文+路径链+四类分流表：校验三类早退不报警不 log.error；Business 不报警但 log.error；ThridParty 邮件第三方早退；其余 Runtime Dchat 报警+log.error。Kafka 已注释停用。源码 exchandle-annotated.html。
+白底重做（12-29）：五条批注讲兜底类——① 全局兜底 → ② 分流闸 `!(BusinessException)` → ③ 第三方 message 是 JSON 解一层早退 → ④ 兜底 log.error+回 JSON → ⑤ filterMsgBody 剥 `$e|` 前缀。三个校验分支同型折叠；批注⑧⑨⑩⑪ 删除。源码 exchandle-annotated.html。
 
 ## 56. 批注 · metriccfg（指标埋点入口）
 
