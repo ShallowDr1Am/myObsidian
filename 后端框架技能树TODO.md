@@ -363,6 +363,7 @@
 | 2026-12-28 | 修订一百三十一：应要求画 starter 整体设计——architecture 自动/grid 布局在 13 节点跨边界连线下反复触发布局门禁，改用 workflow 三泳道×三阶段一次成图；starter-design 嵌 07 L2 顶部、图廊§66（累计51图）。条目数不变 72 |
 | 2026-12-28 | 修订一百三十二：archify 升 3.4.0（新 draft/build 三步流程，自动挖证据）；答 starter vs antd 类比（工具 vs 前台打印机）、AI 时代 starter 边界（连接层 starter 化、智能层留业务）；用 draft 挖 S-redis-starter 证据后出 redis-starter 图（待用户确认，未入文档；累计 51 图入廊）。条目数不变 72 |
 | 2026-12-29 | 修订一百三十三：exchandle 批注图白底重做——11 条砍到 5 条（⑬：校验三分支同型折叠、⑧⑨⑩⑪ 删），新增"分流闸"段进 07 L7 §7.1；沉淀白底批注模板 `/tmp/annotated-light.py`，同批 4 张暗底（dubbofilter/dubboexc/dubbometrics/dscfg）待翻 | 条目数不变 72 |
+| 2026-12-31 | 修订一百三十四：excalarm 批注图白底重做——15 条砍到 10 条，⭐ 收到 ③ 责任人 / ⑨ Dchat 两条；源码行号按内容 assert 后重排（L63/69/72/77/88/141/147/148/186/201）；图廊§57 同步；`scripts/shot-annotated.js` 因 package.json type=module 改名 .cjs | 条目数不变 72 |
 
 ## 相关笔记
 

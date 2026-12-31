@@ -345,7 +345,7 @@ AsyncAppender 异步；discardingThreshold=0 平时不丢、neverBlock=true 过�
 
 ![[excalarm.png]]
 
-EM 中和版+三级定位(174→87行：真实骨架+同型省略标记保真；核心3=报警入口/Dchat/Kafka停用 强高亮⭐，余11次级无高亮)：@Developer 三级定责任人；build 组 stack/app/TRACE_ID；Dchat 主路(L201)；第三方邮件(L141)；Kafka(L148)/默认邮件(L202-207)已注释停用；parseMsg 4 段拆。源码 excalarm-annotated.html。
+白底重做（12-31）：10 条批注讲 ExceptionManager——③ `@Developer` 方法→类→"未知"定责任人 → ⑤ 装栈/时间 → ⑥⑦ ThridParty 邮件给第三方 → ⑨ ⭐ `alarm(message)` 唯一活跃路发 Dchat → ⑧ 带 TRACE_ID。dev 早退 ① / getHandler 反查 ② 配套；⑩ Kafka 与默认邮件已停用。同型 setter、文案拼装折叠。源码 excalarm-annotated.html。已注释停用；parseMsg 4 段拆。源码 excalarm-annotated.html。
 
 ## 58. 时序 · metricpipe-sequence（指标上报全链路，白底）
 

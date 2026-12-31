@@ -13,6 +13,9 @@
 | `new` 当变量名 | new 是关键字不能做名字，换 cur/head2 |
 | `ListNode t = {val:1,next:null}` | JS 对象字面量；Java 要 `new ListNode(1)`，next 默认 null |
 | `while(k--)` 当条件 | Java 的 int 不能当 boolean，改 `for(i<k)` |
+| `a ? b : c` 条件是对象 | Java 三目条件必须 boolean：`x != null ?` |
+| `list[i]` 取 List 元素 | List 用 `.get(i)`，方括号只给数组 |
+| `Map<Node,Integer>` 却 put Node 值 | 泛型要匹配；复制链表用 `Map<旧节点,新节点>` |
 | `for(i, i<n, i++)`            | 三节车厢用分号连：`for(i=0;i<n;i++)`             |
 | 语句漏分号                         | 句末画句号 `;`                               |
 | `int left=right=0`            | 一人一个身份证：`int left=0,right=0`            |
@@ -52,6 +55,7 @@
 | 快慢指针直接 fast.next.next | 先判 fast 和 fast.next 都非空再走两步，否则 NPE |
 | 加法链表：cur 初始 null / 两边都取 val / 循环不含进位 | 哑节点起头；空的一边当 0；循环条件 l1 或 l2 或 carry |
 | K 组翻转直接翻整条剩余 | 先走到第 k 个切断(kth.next=null)，翻完再把原头接回 groupNext |
+| 复制链表循环里改同一个节点 | 每轮 `new Node` 加进 map/list；head 另存别走到底 |
 | 比地址不比内容：回文用 equals 比节点 | ListNode 没重写 equals=比地址；比 val，两指针各走，p2!=null 结束 |
 | 窗户是死框：窗口不滑动/flag 覆盖 | 内层 charAt(i+j)；任一不符 false+break |
 | 只问有没有不数个数：异位词 containsKey | 比计数数组，存在≠个数 |
